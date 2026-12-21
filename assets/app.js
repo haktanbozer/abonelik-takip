@@ -12,6 +12,46 @@
         'toggleBudgetEdit'
     ];
 
+    function temaliSwal(ayar) {
+        var koyu = document.documentElement.classList.contains('dark');
+        ayar.background = koyu ? '#0f172a' : '#ffffff';
+        ayar.color = koyu ? '#f8fafc' : '#0f172a';
+        return window.Swal.fire(ayar);
+    }
+
+    // Aboneliği ödendi olarak işaretler ve vadeyi bir sonraki döneme öteler
+    window.odendiIsaretle = function (id, baslik) {
+        temaliSwal({
+            titleText: 'Ödendi Olarak İşaretle',
+            text: '"' + baslik + '" için ödeme yapıldı olarak işaretlensin ve vade tarihi bir sonraki döneme ötelensin mi?',
+            icon: 'question',
+            showCancelButton: true,
+            confirmButtonColor: '#10b981',
+            cancelButtonColor: '#64748b',
+            confirmButtonText: 'Evet, Ödendi',
+            cancelButtonText: 'Vazgeç'
+        }).then(function (sonuc) {
+            if (!sonuc.isConfirmed) return;
+            var form = new FormData();
+            form.append('action', 'odendi_isaretle');
+            form.append('subscription_id', id);
+            form.append('csrf_token', document.querySelector('meta[name="csrf-token"]').content);
+            fetch('ajax.php', { method: 'POST', body: form })
+                .then(function (r) { return r.json(); })
+                .then(function (data) {
+                    if (!data.success) {
+                        temaliSwal({ icon: 'error', titleText: 'Hata', text: data.message || 'İşlem gerçekleştirilemedi.' });
+                        return;
+                    }
+                    temaliSwal({ icon: 'success', titleText: 'Başarılı!', text: data.message, showConfirmButton: false, timer: 1500 })
+                        .then(function () { window.location.reload(); });
+                })
+                .catch(function () {
+                    temaliSwal({ icon: 'error', titleText: 'Hata', text: 'Sunucu ile bağlantı kurulamadı.' });
+                });
+        });
+    };
+
     document.addEventListener('click', function (e) {
         if (!e.target.closest) return;
         var el = e.target.closest('[data-islem], [data-kopyala], [data-yenile], [data-deger-hedef]');

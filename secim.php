@@ -66,19 +66,9 @@ try {
     if ($isAdmin) {
         $stmt = $pdo->prepare("
             SELECT l.*, 
-                   COUNT(s.id) as sub_count,
-                   COALESCE(SUM(CASE
-                                     WHEN c.type = 'insurance' AND ins.payment_type = 'installment' AND COALESCE(ins.installment_amount, 0) > 0 THEN ins.installment_amount
-                                     WHEN s.billing_cycle = 'monthly' THEN s.price
-                                     WHEN s.billing_cycle = 'annual' THEN s.price / 12 
-                                     WHEN s.billing_cycle = 'quarterly' THEN s.price / 3 
-                                     WHEN s.billing_cycle = 'semi_annual' THEN s.price / 6 
-                                     WHEN s.billing_cycle = 'one_time' THEN 0 
-                                     ELSE s.price END), 0) as monthly_total
+                   COUNT(s.id) as sub_count
             FROM locations l
             LEFT JOIN subscriptions s ON l.id = s.location_id AND s.status = 'active'
-            LEFT JOIN categories c ON s.category_id = c.id
-            LEFT JOIN subscription_insurance_details ins ON s.id = ins.subscription_id
             GROUP BY l.id
             ORDER BY l.id ASC
         ");
@@ -91,19 +81,9 @@ try {
             $inPlaceholders = implode(',', array_fill(0, count($userLocIds), '?'));
             $stmt = $pdo->prepare("
                 SELECT l.*, 
-                       COUNT(s.id) as sub_count,
-                       COALESCE(SUM(CASE
-                                         WHEN c.type = 'insurance' AND ins.payment_type = 'installment' AND COALESCE(ins.installment_amount, 0) > 0 THEN ins.installment_amount
-                                         WHEN s.billing_cycle = 'monthly' THEN s.price
-                                         WHEN s.billing_cycle = 'annual' THEN s.price / 12 
-                                         WHEN s.billing_cycle = 'quarterly' THEN s.price / 3 
-                                         WHEN s.billing_cycle = 'semi_annual' THEN s.price / 6 
-                                         WHEN s.billing_cycle = 'one_time' THEN 0 
-                                         ELSE s.price END), 0) as monthly_total
+                       COUNT(s.id) as sub_count
                 FROM locations l
                 LEFT JOIN subscriptions s ON l.id = s.location_id AND s.status = 'active' AND (s.user_id = ? OR s.payer_user_id = ?)
-                LEFT JOIN categories c ON s.category_id = c.id
-                LEFT JOIN subscription_insurance_details ins ON s.id = ins.subscription_id
                 WHERE l.id IN ($inPlaceholders)
                 GROUP BY l.id
                 ORDER BY l.id ASC
@@ -138,27 +118,23 @@ try {
 try {
     $stmtK = $pdo->prepare("
         SELECT c.*, 
-               COUNT(s.id) as sub_count,
-               COALESCE(SUM(CASE
-                                 WHEN cat.type = 'insurance' AND ins.payment_type = 'installment' AND COALESCE(ins.installment_amount, 0) > 0 THEN ins.installment_amount
-                                 WHEN s.billing_cycle = 'monthly' THEN s.price
-                                 WHEN s.billing_cycle = 'annual' THEN s.price / 12 
-                                 WHEN s.billing_cycle = 'quarterly' THEN s.price / 3 
-                                 WHEN s.billing_cycle = 'semi_annual' THEN s.price / 6 
-                                 WHEN s.billing_cycle = 'one_time' THEN 0 
-                                 ELSE s.price END), 0) as monthly_total
+               COUNT(s.id) as sub_count
         FROM credit_cards c
         LEFT JOIN subscriptions s ON c.id = s.credit_card_id AND s.status = 'active'
-        LEFT JOIN categories cat ON s.category_id = cat.id
-        LEFT JOIN subscription_insurance_details ins ON s.id = ins.subscription_id
         WHERE c.user_id = ? AND c.is_active = 1
         GROUP BY c.id
         ORDER BY c.bank_name ASC
     ");
     $stmtK->execute([$userId]);
     $kartlar = $stmtK->fetchAll(PDO::FETCH_ASSOC);
+    $kartToplamlari = aylikDovizToplamlari('s.credit_card_id', ' AND s.credit_card_id IS NOT NULL');
+    $konumToplamlari = $isAdmin
+        ? aylikDovizToplamlari('s.location_id', ' AND s.location_id IS NOT NULL')
+        : aylikDovizToplamlari('s.location_id', ' AND s.location_id IS NOT NULL AND (s.user_id = ? OR s.payer_user_id = ?)', [$userId, $userId]);
 } catch (Exception $e) {
     $kartlar = [];
+    $kartToplamlari = [];
+    $konumToplamlari = [];
 }
 
 $aktifKonumId = $_SESSION['aktif_konum_id'] ?? null;
@@ -254,7 +230,7 @@ $aktifKartId = $_SESSION['aktif_kart_id'] ?? null;
             <div class="flex items-center gap-2 mt-2 text-xs text-slate-500 dark:text-slate-400 font-medium">
                 <span>📝 <?= (int)$k['sub_count'] ?> Abonelik</span>
                 <span>&bull;</span>
-                <span class="text-slate-700 dark:text-slate-200 font-bold"><?= paraFormat($k['monthly_total']) ?>/ay</span>
+                <span class="text-slate-700 dark:text-slate-200 font-bold"><?= dovizMetni($konumToplamlari[$k['id']] ?? []) ?>/ay</span>
             </div>
         </a>
         <?php endforeach; ?>
@@ -286,7 +262,7 @@ $aktifKartId = $_SESSION['aktif_kart_id'] ?? null;
             <div class="flex items-center gap-2 mt-3 text-xs text-slate-500 dark:text-slate-400 font-medium">
                 <span>📝 <?= (int)$k['sub_count'] ?> Abonelik</span>
                 <span>&bull;</span>
-                <span class="text-slate-700 dark:text-slate-200 font-bold"><?= paraFormat($k['monthly_total']) ?>/ay</span>
+                <span class="text-slate-700 dark:text-slate-200 font-bold"><?= dovizMetni($kartToplamlari[$k['id']] ?? []) ?>/ay</span>
             </div>
         </a>
         <?php endforeach; ?>

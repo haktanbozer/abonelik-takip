@@ -165,18 +165,17 @@ $aktifKullanicilar = $pdo->query("
 try {
     $sql = "
         SELECT l.*, 
-               COUNT(s.id) as sub_count,
-               COALESCE(SUM(" . aylikTutarSql() . "), 0) as monthly_total
+               COUNT(s.id) as sub_count
         FROM locations l
         LEFT JOIN subscriptions s ON l.id = s.location_id AND s.status = 'active'
-        LEFT JOIN categories c ON s.category_id = c.id
-        LEFT JOIN subscription_insurance_details ins ON s.id = ins.subscription_id
         GROUP BY l.id
         ORDER BY l.id ASC
     ";
     $mekanlar = $pdo->query($sql)->fetchAll(PDO::FETCH_ASSOC);
+    $konumToplamlari = aylikDovizToplamlari('s.location_id', ' AND s.location_id IS NOT NULL');
 } catch (Exception $e) {
     $mekanlar = [];
+    $konumToplamlari = [];
 }
 
 // Mekan Bazli Yetkili Kullanici Haritasi
@@ -409,7 +408,7 @@ require_once __DIR__ . '/header.php';
                                     <div class="flex items-center gap-3 text-xs text-slate-500 dark:text-slate-400 mt-1">
                                         <span class="font-semibold text-blue-600 dark:text-blue-400"><?= (int)$m['sub_count'] ?> Aktif Abonelik</span>
                                         <span>&bull;</span>
-                                        <span><?= paraFormat($m['monthly_total']) ?> / ay</span>
+                                        <span><?= dovizMetni($konumToplamlari[$m['id']] ?? []) ?> / ay</span>
                                     </div>
                                 </div>
                             </div>

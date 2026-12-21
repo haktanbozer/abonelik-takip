@@ -81,13 +81,73 @@ function createMailer($host, $user, $pass, $port, $secure, $fromEmail, $fromName
     return $mail;
 }
 
+/** Kullanıcının sorumlu olduğu giderlerin aylık özeti; aktif aboneliği yoksa null döner. */
+function aylikOzetHtml($userId, $userName, $aylikButce, $appUrl) {
+    global $pdo;
+    $sahip = 'COALESCE(s.payer_user_id, s.user_id)';
+    $toplamlar = aylikDovizToplamlari($sahip, " AND {$sahip} = ? ", [$userId])[$userId] ?? [];
+    if (!$toplamlar) {
+        return null;
+    }
+
+    $stmt = $pdo->prepare("
+        SELECT s.title, s.currency, " . aylikTutarSql() . " as aylik
+        FROM subscriptions s
+        LEFT JOIN categories c ON s.category_id = c.id
+        LEFT JOIN subscription_insurance_details ins ON s.id = ins.subscription_id
+        WHERE s.status = 'active' AND {$sahip} = ?
+        ORDER BY FIELD(s.currency, 'TRY') DESC, aylik DESC
+        LIMIT 5
+    ");
+    $stmt->execute([$userId]);
+    $satir = function ($sol, $sag) {
+        return "<tr><td style='padding:8px 0; border-bottom:1px solid #e2e8f0;'>{$sol}</td><td style='padding:8px 0; border-bottom:1px solid #e2e8f0; text-align:right; font-weight:bold;'>{$sag}</td></tr>";
+    };
+    $giderler = '';
+    foreach ($stmt->fetchAll() as $g) {
+        $giderler .= $satir(htmlspecialchars($g['title']), paraFormat($g['aylik'], $g['currency']));
+    }
+
+    $stmt = $pdo->prepare("
+        SELECT s.title, h.old_price, h.new_price, h.currency
+        FROM subscription_price_history h
+        JOIN subscriptions s ON s.id = h.subscription_id
+        WHERE {$sahip} = ? AND h.new_price > h.old_price AND h.changed_at >= ? AND h.changed_at < ?
+        ORDER BY h.changed_at ASC
+    ");
+    $stmt->execute([$userId, date('Y-m-01', strtotime('first day of last month')), date('Y-m-01')]);
+    $zamlar = '';
+    foreach ($stmt->fetchAll() as $z) {
+        $zamlar .= $satir(htmlspecialchars($z['title']), paraFormat($z['old_price'], $z['currency']) . ' → ' . paraFormat($z['new_price'], $z['currency']));
+    }
+
+    $butce = '';
+    if ($aylikButce > 0) {
+        $yuzde = round((($toplamlar['TRY'] ?? 0) / $aylikButce) * 100);
+        $butce = "<p style='font-size:14px;'>TL giderleriniz, " . paraFormat($aylikButce) . " olan aylık hedefinizin <b>%{$yuzde}</b> kadarı.</p>";
+    }
+    $tablo = "<table style='width:100%; border-collapse:collapse; font-size:14px;'>";
+
+    return "<!DOCTYPE html><html><body style='font-family:Segoe UI,Roboto,sans-serif; background:#f1f5f9; padding:20px; color:#1e293b; margin:0;'>
+        <div style='max-width:600px; margin:0 auto; background:#ffffff; border-radius:16px; padding:24px;'>
+            <h1 style='font-size:20px; margin:0 0 12px;'>Aylık gider özetiniz</h1>
+            <p style='font-size:14px;'>Merhaba <b>" . htmlspecialchars($userName) . "</b>, sorumlu olduğunuz aboneliklerin aylık karşılığı:</p>
+            <p style='font-size:24px; font-weight:bold; margin:12px 0;'>" . dovizMetni($toplamlar) . "</p>
+            {$butce}
+            <h2 style='font-size:16px; margin:20px 0 4px;'>En yüksek giderler</h2>{$tablo}{$giderler}</table>
+            " . ($zamlar ? "<h2 style='font-size:16px; margin:20px 0 4px;'>Geçen ay zamlananlar</h2>{$tablo}{$zamlar}</table>" : '') . "
+            <p style='margin-top:24px;'><a href='" . htmlspecialchars($appUrl, ENT_QUOTES) . "/index.php' style='color:#0284c7; font-weight:bold;'>Abonelik panelini aç</a></p>
+            <p style='font-size:12px; color:#64748b;'>Cashback ve ortak payları düşülmemiştir. Bu e-postayı bildirim ayarlarından kapatabilirsiniz.</p>
+        </div></body></html>";
+}
+
 $toplamGonderilen = 0;
 $todayDate = date('Y-m-d');
 
 // Tüm Kullanıcıları ve Bildirim Ayarlarını Çek
 try {
     $stmtUsers = $pdo->query("
-        SELECT u.id, u.username, u.email, u.full_name, u.role,
+        SELECT u.id, u.username, u.email, u.full_name, u.role, COALESCE(u.monthly_budget, 0) as monthly_budget,
                COALESCE(ns.email_enabled, 1) as email_enabled,
                COALESCE(ns.admin_receive_all_notifications, 1) as admin_receive_all_notifications,
                COALESCE(ns.notify_trial_days, '3,1') as notify_trial_days,
@@ -127,6 +187,33 @@ foreach ($users as $user) {
     }
     // Kayıtlar e-posta denendikten sonra, sonucuyla birlikte yazılır
     $bekleyenLoglar = [];
+
+    // Aylık özet: ayın 1'inde; cron o gün çalışmadıysa ayın 3'üne kadar telafi edilir
+    if (!empty($user['monthly_summary_enabled']) && (int)date('j') <= 3) {
+        try {
+            $stmtOzet = $pdo->prepare("SELECT 1 FROM notification_logs WHERE user_id = ? AND notification_type = 'monthly_summary' AND status = 'sent' AND sent_at >= ?");
+            $stmtOzet->execute([$userId, date('Y-m-01')]);
+            $ozetHtml = $stmtOzet->fetchColumn() ? null : aylikOzetHtml($userId, $userName, (float)$user['monthly_budget'], $appUrl);
+            if ($ozetHtml !== null) {
+                $ozetDurumu = 'failed';
+                try {
+                    $mailer = createMailer($smtpHost, $smtpUser, $smtpPass, $smtpPort, $smtpSecure, $mailFromAddress, $mailFromName);
+                    $mailer->Subject = 'Aylık gider özetiniz (' . date('m.Y') . ')';
+                    $mailer->Body = $ozetHtml;
+                    $mailer->addAddress($userEmail);
+                    $mailer->send();
+                    $ozetDurumu = 'sent';
+                    $toplamGonderilen++;
+                } catch (\Exception $e) {
+                    sistemLogla("Aylık özet gönderilemedi ({$userEmail}): " . $e->getMessage(), 'ERROR');
+                }
+                $pdo->prepare("INSERT INTO notification_logs (user_id, subscription_id, notification_type, title, recipient_email, status) VALUES (?, NULL, 'monthly_summary', ?, ?, ?)")
+                    ->execute([$userId, 'Aylık Özet: ' . date('m.Y'), $userEmail, $ozetDurumu]);
+            }
+        } catch (\Exception $e) {
+            sistemLogla("Aylık özet hazırlanamadı ({$userEmail}): " . $e->getMessage(), 'ERROR');
+        }
+    }
 
     // Toplanacak Uyarı Maddeleri
     $uyarilarHtml = '';

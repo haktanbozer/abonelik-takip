@@ -386,7 +386,7 @@ require_once __DIR__ . '/header.php';
                         <input type="checkbox" name="monthly_summary_enabled" id="monthly_summary" <?= !empty($ayarlar['monthly_summary_enabled']) ? 'checked' : '' ?> class="w-4 h-4 mt-0.5 rounded text-blue-600 bg-white dark:bg-slate-700 border-slate-300 dark:border-slate-600">
                         <label for="monthly_summary" class="text-xs text-slate-700 dark:text-slate-300 cursor-pointer">
                             <span class="font-bold block text-sm">📊 Aylık Bütçe Özet Raporu</span>
-                            <span class="text-slate-500 dark:text-slate-400 text-[11px]">Her ayın 1'inde o ay yapılacak toplam harcamaları ve bütçe projeksiyonunu e-posta olarak gönderir.</span>
+                            <span class="text-slate-500 dark:text-slate-400 text-[11px]">Her ayın 1'inde aylık toplam giderinizi, en yüksek 5 kalemi ve geçen ay zamlananları e-posta olarak gönderir.</span>
                         </label>
                     </div>
 

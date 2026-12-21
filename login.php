@@ -2,7 +2,7 @@
 require_once __DIR__ . '/db.php';
 
 // Zaten oturum açmışsa yönlendir
-if (isset($_SESSION['user_id'])) {
+if (isset($_SESSION['user_id']) || hatirlaIleGir()) {
     header("Location: index.php");
     exit;
 }
@@ -101,13 +101,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && !$kilitli) {
                 }
 
                 // Session yenile
-                session_regenerate_id(true);
-                $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
-                $_SESSION['user_id'] = $user['id'];
-                $_SESSION['username'] = $user['username'];
-                $_SESSION['user_name'] = $user['full_name'] ?? $user['username'];
-                $_SESSION['role'] = $user['role'] ?? 'USER';
-                $_SESSION['login_time'] = time();
+                oturumAc($user);
+                if (!empty($_POST['remember_me'])) {
+                    hatirlaOlustur($user['id']);
+                }
 
                 sistemLogla("Başarılı Giriş: {$user['username']} ({$user['role']}) ({$ip_address})", 'AUTH');
 
@@ -218,7 +215,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && !$kilitli) {
             <div class="flex items-center justify-between text-xs text-slate-600 dark:text-slate-400 pt-1">
                 <label class="flex items-center gap-2 cursor-pointer">
                     <input type="checkbox" name="remember_me" class="rounded bg-slate-100 dark:bg-slate-950 border-slate-300 dark:border-slate-800 text-blue-600 focus:ring-0">
-                    <span>Beni Hatırla</span>
+                    <span>Beni Hatırla (<?= HATIRLA_GUN ?> gün)</span>
                 </label>
             </div>
             <button type="submit"

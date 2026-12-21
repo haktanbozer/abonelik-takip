@@ -281,8 +281,8 @@ $son1YilZam = abonelikSon1YilZamOrani($id, (float)$sub['price']);
                 <?php endif; ?>
             </div>
             <div class="text-xl font-bold text-slate-900 dark:text-white tracking-tight"><?= tarihFormat($sub['next_payment_date']) ?></div>
-            <div class="text-xs font-semibold mt-1 <?= ($kalanGun !== null && $kalanGun <= 3) ? 'text-rose-500 dark:text-rose-400' : 'text-amber-500 dark:text-amber-400' ?>">
-                <?= $kalanGun !== null ? ($kalanGun <= 0 ? 'Bugün / Geçti!' : "{$kalanGun} gün kaldı") : '-' ?>
+            <div class="text-xs font-semibold mt-1 <?= ($kalanGun !== null && $kalanGun <= 3) ? 'text-rose-500 dark:text-rose-400' : 'text-amber-700 dark:text-amber-400' ?>">
+                <?= $kalanGun !== null ? ($kalanGun < 0 ? abs($kalanGun) . ' gün geçti' : ($kalanGun === 0 ? 'Bugün!' : "{$kalanGun} gün kaldı")) : '-' ?>
             </div>
         </div>
 
@@ -393,10 +393,10 @@ $son1YilZam = abonelikSon1YilZamOrani($id, (float)$sub['price']);
                         <span id="password_display" class="text-sm font-semibold text-purple-600 dark:text-purple-300 font-mono tracking-widest select-all">••••••••••••</span>
                         <div class="flex items-center gap-1.5">
                             <button id="show_password_btn" type="button" 
-                                class="text-xs bg-purple-100 dark:bg-purple-600/20 hover:bg-purple-200 dark:hover:bg-purple-600/30 text-purple-700 dark:text-purple-300 px-2.5 py-1 rounded-lg transition font-semibold inline-flex items-center gap-1 cursor-pointer">
+                                class="text-xs bg-purple-100 dark:bg-purple-600/20 hover:bg-purple-200 dark:hover:bg-purple-600/30 text-purple-700 dark:text-purple-300 px-2.5 py-1 rounded-lg transition font-semibold cursor-pointer">
                                 <span>👁️</span> <span>Şifreyi Göster</span>
                             </button>
-                            <button id="hide_password_btn" type="button" <?= jsIslem('gizleSifre') ?> class="hidden text-xs bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 px-2.5 py-1 rounded-lg transition font-semibold inline-flex items-center gap-1 cursor-pointer">
+                            <button id="hide_password_btn" type="button" <?= jsIslem('gizleSifre') ?> class="hidden text-xs bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 px-2.5 py-1 rounded-lg transition font-semibold cursor-pointer">
                                 <span>🙈</span> <span>Gizle</span>
                             </button>
                             <button id="copy_password_btn" type="button" class="hidden text-xs text-slate-400 hover:text-slate-800 dark:hover:text-white p-1 rounded transition" title="Kopyala">
@@ -1202,52 +1202,6 @@ $son1YilZam = abonelikSon1YilZamOrani($id, (float)$sub['price']);
         });
     }
 
-    // Aboneliği Ödendi Olarak İşaretle (Periyodu Ötele)
-    function odendiIsaretle(id, baslik) {
-        Swal.fire({
-            title: 'Ödendi Olarak İşaretle',
-            text: `"${baslik}" için ödeme yapıldı olarak işaretlensin ve vade tarihi bir sonraki döneme ötelensin mi?`,
-            icon: 'question',
-            showCancelButton: true,
-            confirmButtonColor: '#10b981',
-            cancelButtonColor: '#64748b',
-            confirmButtonText: 'Evet, Ötelensin',
-            cancelButtonText: 'Vazgeç',
-            background: document.documentElement.classList.contains('dark') ? '#0f172a' : '#ffffff',
-            color: document.documentElement.classList.contains('dark') ? '#f8fafc' : '#0f172a'
-        }).then((result) => {
-            if (result.isConfirmed) {
-                fetch('ajax.php?action=odendi_isaretle', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-                    body: `subscription_id=${id}&csrf_token=<?= $_SESSION['csrf_token'] ?>`
-                })
-                .then(r => r.json())
-                .then(data => {
-                    if (data.success) {
-                        Swal.fire({
-                            icon: 'success',
-                            title: 'Başarılı!',
-                            text: data.message || 'Ödeme tarihi güncellendi.',
-                            showConfirmButton: false,
-                            timer: 1500,
-                            background: document.documentElement.classList.contains('dark') ? '#0f172a' : '#ffffff',
-                            color: document.documentElement.classList.contains('dark') ? '#f8fafc' : '#0f172a'
-                        }).then(() => window.location.reload());
-                    } else {
-                        Swal.fire({
-                            icon: 'error',
-                            title: 'Hata',
-                            text: data.message || 'İşlem gerçekleştirilemedi.',
-                            background: document.documentElement.classList.contains('dark') ? '#0f172a' : '#ffffff',
-                            color: document.documentElement.classList.contains('dark') ? '#f8fafc' : '#0f172a'
-                        });
-                    }
-                })
-                .catch(() => Swal.fire({ titleText: 'Hata', text: 'Sunucu ile bağlantı kurulamadı.', icon: 'error' }));
-            }
-        });
-    }
 
     // Deneme Sürümünü Normal Aboneliğe Çevir
     function normalAboneligeCevir(id, baslik) {

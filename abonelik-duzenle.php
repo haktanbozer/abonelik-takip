@@ -1258,52 +1258,6 @@ function kartListesiniYenile(type) {
         .catch(err => console.error(err));
 }
 
-// Aboneliği Ödendi Olarak İşaretle (Periyodu Ötele)
-function odendiIsaretle(id, baslik) {
-    Swal.fire({
-        title: 'Ödendi Olarak İşaretle',
-        text: `"${baslik}" için ödeme yapıldı olarak işaretlensin ve vade tarihi bir sonraki döneme ötelensin mi?`,
-        icon: 'question',
-        showCancelButton: true,
-        confirmButtonColor: '#10b981',
-        cancelButtonColor: '#64748b',
-        confirmButtonText: 'Evet, Ötelensin',
-        cancelButtonText: 'Vazgeç',
-        background: document.documentElement.classList.contains('dark') ? '#0f172a' : '#ffffff',
-        color: document.documentElement.classList.contains('dark') ? '#f8fafc' : '#0f172a'
-    }).then((result) => {
-        if (result.isConfirmed) {
-            fetch('ajax.php?action=odendi_isaretle', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-                body: `subscription_id=${id}&csrf_token=<?= $_SESSION['csrf_token'] ?>`
-            })
-            .then(r => r.json())
-            .then(data => {
-                if (data.success) {
-                    Swal.fire({
-                        icon: 'success',
-                        title: 'Başarılı!',
-                        text: data.message || 'Ödeme tarihi güncellendi.',
-                        showConfirmButton: false,
-                        timer: 1500,
-                        background: document.documentElement.classList.contains('dark') ? '#0f172a' : '#ffffff',
-                        color: document.documentElement.classList.contains('dark') ? '#f8fafc' : '#0f172a'
-                    }).then(() => window.location.reload());
-                } else {
-                    Swal.fire({
-                        icon: 'error',
-                        title: 'Hata',
-                        text: data.message || 'İşlem gerçekleştirilemedi.',
-                        background: document.documentElement.classList.contains('dark') ? '#0f172a' : '#ffffff',
-                        color: document.documentElement.classList.contains('dark') ? '#f8fafc' : '#0f172a'
-                    });
-                }
-            })
-            .catch(() => Swal.fire({ titleText: 'Hata', text: 'Sunucu ile bağlantı kurulamadı.', icon: 'error' }));
-        }
-    });
-}
 
 // Deneme Sürümünü Normal Aboneliğe Çevir
 function normalAboneligeCevir(id, baslik) {

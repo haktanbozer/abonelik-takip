@@ -494,14 +494,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['kurulum_yap'])) {
                     $locStmt->execute([$adminId, $dl[0], $dl[1], $dl[2]]);
                 }
 
-                // 7. Varsayılan Ödeme Yöntemi, Kredi Kartı ve Bildirim Ayarı
-                $pmStmt = $pdo->prepare("INSERT INTO `payment_methods` (`user_id`, `title`, `bank_name`, `card_type`, `is_auto_pay`) VALUES (?, ?, ?, ?, ?)");
-                $pmStmt->execute([$adminId, 'Maaş Hesabı (Vadesiz)', 'Garanti BBVA', 'bank_transfer', 1]);
-                $pmStmt->execute([$adminId, 'Fatura Hesabı', 'Enpara', 'bank_transfer', 1]);
-
-                $ccStmt = $pdo->prepare("INSERT INTO `credit_cards` (`user_id`, `bank_name`, `card_name`, `card_network`, `card_last_4`, `statement_cut_day`, `due_day`, `limit_amount`, `color`) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)");
-                $ccStmt->execute([$adminId, 'Garanti BBVA', 'Bonus Platinum', 'mastercard', '4892', 15, 25, 75000.00, 'from-slate-800 to-slate-950']);
-
+                // 7. Varsayılan Bildirim Ayarı
                 $notifStmt = $pdo->prepare("INSERT INTO `notification_settings` (`user_id`, `email_enabled`, `notify_trial_days`, `notify_commitment_days`, `notify_due_days`) VALUES (?, 1, '3,1', '30,15,3', '3,1')");
                 $notifStmt->execute([$adminId]);
 

@@ -222,13 +222,7 @@ try {
     $whereSql = $isAdmin ? "1=1" : "c.user_id = ?";
     $stmtCards = $pdo->prepare("
         SELECT c.*, u.full_name as owner_name, u.username as owner_username,
-               COUNT(s.id) as sub_count,
-               COALESCE(SUM(CASE WHEN s.billing_cycle = 'monthly' THEN s.price 
-                                 WHEN s.billing_cycle = 'annual' THEN s.price / 12 
-                                 WHEN s.billing_cycle = 'quarterly' THEN s.price / 3 
-                                 WHEN s.billing_cycle = 'semi_annual' THEN s.price / 6 
-                                 WHEN s.billing_cycle = 'one_time' THEN 0 
-                                 ELSE s.price END), 0) as monthly_charge
+               COUNT(s.id) as sub_count
         FROM credit_cards c
         LEFT JOIN users u ON c.user_id = u.id
         LEFT JOIN subscriptions s ON (s.credit_card_id = c.id AND s.status = 'active')
@@ -242,9 +236,13 @@ try {
         $stmtCards->execute([$userId]);
     }
     $cards = $stmtCards->fetchAll();
+    $kartToplamlari = aylikDovizToplamlari('s.credit_card_id', ' AND s.credit_card_id IS NOT NULL');
+    $hesapToplamlari = aylikDovizToplamlari('s.payment_method_id', ' AND s.payment_method_id IS NOT NULL');
 } catch (Exception $e) {
     sistemLogla("Kredi kartı listeleme hatası: " . $e->getMessage(), 'ERROR');
     $cards = [];
+    $kartToplamlari = [];
+    $hesapToplamlari = [];
 }
 
 // 2. Banka Hesaplarini Cek
@@ -252,13 +250,7 @@ try {
     $wherePm = $isAdmin ? "1=1" : "pm.user_id = ?";
     $stmtPm = $pdo->prepare("
         SELECT pm.*, u.full_name as owner_name, u.username as owner_username,
-               COUNT(s.id) as sub_count,
-               COALESCE(SUM(CASE WHEN s.billing_cycle = 'monthly' THEN s.price 
-                                 WHEN s.billing_cycle = 'annual' THEN s.price / 12 
-                                 WHEN s.billing_cycle = 'quarterly' THEN s.price / 3 
-                                 WHEN s.billing_cycle = 'semi_annual' THEN s.price / 6 
-                                 WHEN s.billing_cycle = 'one_time' THEN 0 
-                                 ELSE s.price END), 0) as monthly_charge
+               COUNT(s.id) as sub_count
         FROM payment_methods pm
         LEFT JOIN users u ON pm.user_id = u.id
         LEFT JOIN subscriptions s ON (s.payment_method_id = pm.id AND s.status = 'active')
@@ -480,7 +472,7 @@ require_once __DIR__ . '/header.php';
                                 <span class="text-slate-500 dark:text-slate-400">Bağlı Abonelik:</span>
                                 <div class="text-right">
                                     <span class="font-bold text-blue-600 dark:text-blue-400"><?= $card['sub_count'] ?> Adet</span>
-                                    <span class="text-[10px] text-slate-500 dark:text-slate-400 block"><?= number_format($card['monthly_charge'], 2, ',', '.') ?> TL / ay</span>
+                                    <span class="text-[10px] text-slate-500 dark:text-slate-400 block"><?= dovizMetni($kartToplamlari[$card['id']] ?? []) ?> / ay</span>
                                 </div>
                             </div>
                         </div>
@@ -575,7 +567,7 @@ require_once __DIR__ . '/header.php';
                                     <span class="text-slate-500 dark:text-slate-400">Bağlı Abonelik:</span>
                                     <div class="text-right">
                                         <span class="font-bold text-emerald-600 dark:text-emerald-400"><?= $acc['sub_count'] ?> Adet</span>
-                                        <span class="text-[10px] text-slate-500 dark:text-slate-400 block"><?= number_format($acc['monthly_charge'], 2, ',', '.') ?> TL / ay</span>
+                                        <span class="text-[10px] text-slate-500 dark:text-slate-400 block"><?= dovizMetni($hesapToplamlari[$acc['id']] ?? []) ?> / ay</span>
                                     </div>
                                 </div>
                             </div>

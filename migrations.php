@@ -12,7 +12,7 @@ if (!defined('HEADER_INCLUDED') && !isset($pdo)) {
 }
 
 /** Uygulanan son migration. Yeni bir migration eklendiğinde bu değer onun adıyla değiştirilmelidir. */
-const SEMA_SON_SURUM = 'v22_guvenlik_ve_indeksler';
+const SEMA_SON_SURUM = 'v23_beni_hatirla';
 
 function semaGuncelle(PDO $pdo) {
     // Oturumda zaten doğrulanmışsa sıfır sorguyla hemen dön
@@ -459,6 +459,19 @@ function semaGuncelle(PDO $pdo) {
                         $pdo->exec("ALTER TABLE `{$ix[0]}` ADD INDEX `{$ix[1]}` ({$ix[2]})");
                     }
                 }
+            },
+            'v23_beni_hatirla' => function($pdo) {
+                $pdo->exec("
+                    CREATE TABLE IF NOT EXISTS `remember_tokens` (
+                        `selector` CHAR(24) NOT NULL PRIMARY KEY,
+                        `token_hash` CHAR(64) NOT NULL,
+                        `user_id` INT NOT NULL,
+                        `created_at` DATETIME NOT NULL,
+                        `expires_at` DATETIME NOT NULL,
+                        INDEX (`user_id`),
+                        INDEX (`expires_at`)
+                    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+                ");
             }
         ];
 

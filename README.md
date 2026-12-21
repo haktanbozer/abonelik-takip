@@ -197,7 +197,7 @@ abonelik-takip/
 ├── nginx.conf.example      # Nginx için eşdeğer erişim kuralları
 ├── guvenlik.php            # Güvenlik başlıkları (CSP), PHP uyumluluğu ve koruma dosyaları
 ├── db.php                  # Veritabanı bağlantısı ve çekirdek fonksiyonlar
-├── migrations.php          # Otomatik versiyon ve şema göç yöneticisi (v1..v22)
+├── migrations.php          # Otomatik versiyon ve şema göç yöneticisi (v1..v23)
 ├── header.php              # Navigasyon, acil bildirimler ve CSP başlıkları
 ├── footer.php              # Sayfa altlığı, tema yöneticisi ve scriptler
 ├── sidebar.php             # Yönetim yan menüsü

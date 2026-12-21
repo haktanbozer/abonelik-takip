@@ -168,6 +168,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
                 // 4. Yetki ve güvenlik tablolarını temizle
                 $pdo->prepare("DELETE FROM location_access WHERE user_id = ?")->execute([$silId]);
+                $pdo->prepare("DELETE FROM remember_tokens WHERE user_id = ?")->execute([$silId]);
                 $pdo->prepare("DELETE FROM notification_settings WHERE user_id = ?")->execute([$silId]);
                 $pdo->prepare("UPDATE subscription_shares SET user_id = NULL WHERE user_id = ?")->execute([$silId]);
                 try {

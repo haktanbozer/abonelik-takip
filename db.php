@@ -181,6 +181,90 @@ function csrfAlaniniEkle() {
 }
 
 // 7. Kullanıcı Doğrulama ve Güvenlik
+// 7.1. "Beni Hatırla": çerezde seçici + gizli anahtar, veritabanında yalnızca anahtarın özeti tutulur
+const HATIRLA_CEREZI = 'ABONELIK_HATIRLA';
+const HATIRLA_GUN = 30;
+
+function hatirlaCerezi($deger, $bitis) {
+    if (!headers_sent()) {
+        setcookie(HATIRLA_CEREZI, $deger, [
+            'expires' => $bitis, 'path' => '/', 'secure' => httpsMi(), 'httponly' => true, 'samesite' => 'Lax'
+        ]);
+    }
+}
+
+function hatirlaOlustur($userId) {
+    global $pdo;
+    try {
+        $secici = bin2hex(random_bytes(12));
+        $anahtar = bin2hex(random_bytes(32));
+        $bitis = time() + HATIRLA_GUN * 86400;
+        $pdo->prepare("DELETE FROM remember_tokens WHERE expires_at < ?")->execute([date('Y-m-d H:i:s')]);
+        $pdo->prepare("INSERT INTO remember_tokens (selector, token_hash, user_id, created_at, expires_at) VALUES (?, ?, ?, ?, ?)")
+            ->execute([$secici, hash('sha256', $anahtar), $userId, date('Y-m-d H:i:s'), date('Y-m-d H:i:s', $bitis)]);
+        hatirlaCerezi($secici . ':' . $anahtar, $bitis);
+    } catch (Exception $e) {
+        sistemLogla("Beni hatırla kaydı oluşturulamadı: " . $e->getMessage(), 'ERROR');
+    }
+}
+
+/** Bu tarayıcının hatırlama kaydını siler. */
+function hatirlaSil() {
+    global $pdo;
+    $cerez = $_COOKIE[HATIRLA_CEREZI] ?? '';
+    if (!is_string($cerez) || $cerez === '') {
+        return;
+    }
+    try {
+        $pdo->prepare("DELETE FROM remember_tokens WHERE selector = ?")->execute([explode(':', $cerez, 2)[0]]);
+    } catch (Exception $e) {
+        sistemLogla("Beni hatırla kaydı silinemedi: " . $e->getMessage(), 'ERROR');
+    }
+    hatirlaCerezi('', time() - 42000);
+    unset($_COOKIE[HATIRLA_CEREZI]);
+}
+
+/** Geçerli hatırlama çerezi varsa oturum açar. Master PIN yine de ayrıca sorulur. */
+function hatirlaIleGir() {
+    global $pdo;
+    $cerez = $_COOKIE[HATIRLA_CEREZI] ?? '';
+    if (!is_string($cerez) || !preg_match('/^([a-f0-9]{24}):([a-f0-9]{64})$/', $cerez, $m)) {
+        return false;
+    }
+    try {
+        $stmt = $pdo->prepare("
+            SELECT t.token_hash, t.created_at, u.id, u.username, u.full_name, u.role, u.status, u.password_changed_at
+            FROM remember_tokens t JOIN users u ON u.id = t.user_id
+            WHERE t.selector = ? AND t.expires_at > ?
+        ");
+        $stmt->execute([$m[1], date('Y-m-d H:i:s')]);
+        $kayit = $stmt->fetch();
+    } catch (Exception $e) {
+        sistemLogla("Beni hatırla kaydı okunamadı: " . $e->getMessage(), 'ERROR');
+        return false;
+    }
+    if (!$kayit || !hash_equals($kayit['token_hash'], hash('sha256', $m[2]))
+        || $kayit['status'] === 'inactive'
+        || (!empty($kayit['password_changed_at']) && $kayit['password_changed_at'] > $kayit['created_at'])) {
+        hatirlaSil();
+        return false;
+    }
+    oturumAc($kayit);
+    sistemLogla("Beni Hatırla ile Giriş: {$kayit['username']}", 'AUTH');
+    return true;
+}
+
+/** Doğrulanmış kullanıcı için yeni oturum başlatır. */
+function oturumAc(array $kullanici) {
+    session_regenerate_id(true);
+    $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
+    $_SESSION['user_id'] = $kullanici['id'];
+    $_SESSION['username'] = $kullanici['username'];
+    $_SESSION['user_name'] = $kullanici['full_name'] ?? $kullanici['username'];
+    $_SESSION['role'] = $kullanici['role'] ?? 'USER';
+    $_SESSION['login_time'] = time();
+}
+
 function oturumuKapat() {
     $_SESSION = [];
     if (ini_get("session.use_cookies") && !headers_sent()) {
@@ -207,7 +291,7 @@ function oturumDogrula() {
     if ($sonuc !== null) {
         return $sonuc;
     }
-    if (!isset($_SESSION['user_id'])) {
+    if (!isset($_SESSION['user_id']) && !hatirlaIleGir()) {
         return $sonuc = 'login';
     }
     try {
@@ -551,6 +635,43 @@ function aylikTutarSql($kolon = 's.price', $taksitKolonu = 'ins.installment_amou
         WHEN s.billing_cycle = 'semi_annual' THEN {$kolon} / 6
         WHEN s.billing_cycle = 'one_time' THEN 0
         ELSE {$kolon} END";
+}
+
+/**
+ * Aktif aboneliklerin aylık tutarlarını gruplayıp para birimlerini ayrı ayrı toplar.
+ * Farklı para birimleri tek sayıda toplanamayacağı için sonuç [grup => ['TRY' => .., 'USD' => ..]] biçimindedir.
+ *
+ * @param string $grupSql Gruplanacak ifade, ör. s.location_id
+ * @param string $kosulSql " AND ..." biçiminde ek koşul
+ */
+function aylikDovizToplamlari($grupSql, $kosulSql = '', array $parametreler = []) {
+    global $pdo;
+    $stmt = $pdo->prepare("
+        SELECT {$grupSql} as grup, s.currency, SUM(" . aylikTutarSql() . ") as toplam
+        FROM subscriptions s
+        LEFT JOIN categories c ON s.category_id = c.id
+        LEFT JOIN subscription_insurance_details ins ON s.id = ins.subscription_id
+        WHERE s.status = 'active' {$kosulSql}
+        GROUP BY grup, s.currency
+        ORDER BY FIELD(s.currency, 'GBP', 'EUR', 'USD', 'TRY') DESC
+    ");
+    $stmt->execute($parametreler);
+    $sonuc = [];
+    foreach ($stmt->fetchAll() as $satir) {
+        $sonuc[(string)$satir['grup']][$satir['currency'] ?: 'TRY'] = (float)$satir['toplam'];
+    }
+    return $sonuc;
+}
+
+/** ['TRY' => 100, 'USD' => 20] → "100,00 ₺ + 20,00 $" */
+function dovizMetni($toplamlar) {
+    $parcalar = [];
+    foreach ((array)$toplamlar as $birim => $tutar) {
+        if ((float)$tutar > 0) {
+            $parcalar[] = paraFormat($tutar, $birim);
+        }
+    }
+    return $parcalar ? implode(' + ', $parcalar) : paraFormat(0);
 }
 
 function tarihFormat($tarih, $format = 'd.m.Y') {

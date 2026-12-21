@@ -11,6 +11,7 @@ if (isset($_SESSION['user_id'])) {
     sistemLogla("Çıkış Yapıldı: " . ($_SESSION['username'] ?? 'User'), 'AUTH');
 }
 
+hatirlaSil();
 oturumuKapat();
 
 header("Location: login.php?msg=logout");

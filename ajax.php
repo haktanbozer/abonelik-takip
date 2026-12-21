@@ -529,14 +529,22 @@ switch ($action) {
 
             $newDate = sprintf('%04d-%02d-%02d', $newYear, $newMonth, $newDay);
 
+            // Tek seferlik ödemenin sonraki dönemi yoktur
+            $tekSeferlik = !$isInsuranceInstallment && $sub['billing_cycle'] === 'one_time';
+            if ($tekSeferlik) {
+                $newDate = null;
+            }
+
             $upd = $pdo->prepare("UPDATE subscriptions SET next_payment_date = ?, billing_cycle = IF(? = 1, 'monthly', billing_cycle) WHERE id = ?");
             $upd->execute([$newDate, $isInsuranceInstallment ? 1 : 0, $subId]);
 
-            sistemLogla("Abonelik Ödendi Olarak İşaretlendi: ID {$subId} ({$sub['title']}), Yeni Tarih: {$newDate}", 'INFO');
+            sistemLogla("Abonelik Ödendi Olarak İşaretlendi: ID {$subId} ({$sub['title']}), Yeni Tarih: " . ($newDate ?? 'yok'), 'INFO');
 
             echo json_encode([
                 'success' => true,
-                'message' => 'Abonelik ödendi olarak işaretlendi ve bir sonraki döneme ötelendi.',
+                'message' => $tekSeferlik
+                    ? 'Tek seferlik ödeme tamamlandı olarak işaretlendi.'
+                    : 'Abonelik ödendi olarak işaretlendi ve bir sonraki döneme ötelendi.',
                 'subscription_id' => $subId,
                 'next_payment_date' => $newDate,
                 'next_payment_date_formatted' => tarihFormat($newDate)
