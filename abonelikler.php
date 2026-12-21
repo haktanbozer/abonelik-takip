@@ -543,7 +543,7 @@ try {
     function silOnay(id, baslik) {
         Swal.fire({
             title: 'Aboneliği Sil?',
-            text: `"${baslik}" kaydını silmek istediğinize emin misiniz? Bu işlem geri alınamaz.`,
+            text: `"${baslik}" kaydını silmek istediğinize emin misiniz? Bu işlem geri alınamaz. Kayıtlı ödemeleri ödeme geçmişinde kalır.`,
             icon: 'warning',
             showCancelButton: true,
             confirmButtonColor: '#ef4444',

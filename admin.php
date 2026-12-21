@@ -158,6 +158,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 // 2. Mekanları (locations) yöneticiye devret
                 $pdo->prepare("UPDATE locations SET user_id = ? WHERE user_id = ?")->execute([$targetAdminId, $silId]);
 
+                $pdo->prepare("UPDATE payments SET payer_user_id = ? WHERE payer_user_id = ?")->execute([$targetAdminId, $silId]);
+
                 // 3. Tanımlı kredi kartları ve ödeme yöntemlerini devret
                 try {
                     $pdo->prepare("UPDATE credit_cards SET user_id = ? WHERE user_id = ?")->execute([$targetAdminId, $silId]);

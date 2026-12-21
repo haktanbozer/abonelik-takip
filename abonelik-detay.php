@@ -1,6 +1,7 @@
 <?php
 $pageTitle = "Abonelik Detayı - Abonelik Takip";
 require_once __DIR__ . '/header.php';
+require_once __DIR__ . '/odeme.php';
 
 $userId = $_SESSION['user_id'];
 $id = (int)($_GET['id'] ?? 0);
@@ -134,6 +135,31 @@ $bazTutar = $isTaksitliSigorta ? (float)$sub['ins_installment_amount'] : (float)
 $cashback = (float)($sub['cashback_amount'] ?? 0);
 $netMaliyet = max(0, $bazTutar - $cashback - $toplamTahsilEdilenOrtak);
 $toplamTasarruf = $cashback + $toplamTahsilEdilenOrtak;
+
+// Ödeme geçmişi (son 24 kayıt)
+$odemeler = [];
+$odemeToplamlari = [];
+$odemeSayisi = 0;
+try {
+    $stmtOdeme = $pdo->prepare("
+        SELECT p.*, COALESCE(NULLIF(u.full_name, ''), u.username) as payer_name
+        FROM payments p LEFT JOIN users u ON u.id = p.payer_user_id
+        WHERE p.subscription_id = ? ORDER BY p.paid_at DESC, p.id DESC LIMIT 24
+    ");
+    $stmtOdeme->execute([$id]);
+    foreach (odemeOrtaklariniEkle($stmtOdeme->fetchAll()) as $o) {
+        $o['duzenlenebilir'] = $canEdit;
+        $odemeler[] = $o;
+    }
+    $stmtOdeme = $pdo->prepare("SELECT currency, SUM(amount) as toplam, COUNT(*) as adet FROM payments WHERE subscription_id = ? GROUP BY currency");
+    $stmtOdeme->execute([$id]);
+    foreach ($stmtOdeme->fetchAll() as $ot) {
+        $odemeToplamlari[$ot['currency']] = (float)$ot['toplam'];
+        $odemeSayisi += (int)$ot['adet'];
+    }
+} catch (Exception $e) {
+    sistemLogla("Ödeme geçmişi hatası: " . $e->getMessage(), 'ERROR');
+}
 
 // Fiyat Artışı & Zam Geçmişi Verileri
 $fiyatGecmisi = abonelikFiyatGecmisi($id);
@@ -777,12 +803,34 @@ $son1YilZam = abonelikSon1YilZamOrani($id, (float)$sub['price']);
         <?php endif; ?>
     </div>
 
+    <!-- Ödeme Geçmişi -->
+    <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-6 shadow-sm space-y-3">
+        <div class="flex items-center justify-between gap-3 pb-3 border-b border-slate-200 dark:border-slate-800">
+            <div>
+                <h2 class="text-base font-bold text-slate-900 dark:text-white">Ödeme geçmişi</h2>
+                <?php if ($odemeSayisi > 0): ?>
+                    <p class="text-xs text-slate-600 dark:text-slate-400 mt-0.5"><?= $odemeSayisi ?> ödeme, toplam <b><?= dovizMetni($odemeToplamlari) ?></b><?= $odemeSayisi > count($odemeler) ? ' (son ' . count($odemeler) . ' kayıt)' : '' ?></p>
+                <?php endif; ?>
+            </div>
+            <?php if ($canEdit): ?>
+                <button type="button" <?= jsIslem('odemeEkle', [(int)$sub['id']]) ?> class="flex-shrink-0 px-3 py-2 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 rounded-xl text-xs font-bold transition">
+                    + Geçmiş ödeme ekle
+                </button>
+            <?php endif; ?>
+        </div>
+        <?php if (empty($odemeler)): ?>
+            <p class="py-4 text-center text-xs text-slate-600 dark:text-slate-400">Henüz kayıtlı ödeme yok. "Ödendi" işaretlediğinizde burada görünür.</p>
+        <?php else: ?>
+            <?php require __DIR__ . '/components/odeme-satirlari.php'; ?>
+        <?php endif; ?>
+    </div>
+
     <!-- 4. Masraf Paylaşımı / Ortak Hesap (Family & Friends Sharing) -->
     <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-6 shadow-sm space-y-4">
         <div class="flex items-center justify-between pb-3 border-b border-slate-200 dark:border-slate-800">
             <div>
                 <h2 class="text-xs font-bold uppercase tracking-wider text-emerald-600 dark:text-emerald-400">👥 Masraf Paylaşımı & Ortak Hesap</h2>
-                <p class="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">Spotify Aile, Netflix vb. masrafı bölüştüğünüz kişileri ve ödeme durumlarını takip edin.</p>
+                <p class="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">Spotify Aile, Netflix vb. masrafı bölüştüğünüz kişiler. Durumlar içinde bulunulan dönem içindir; "Ödendi" işaretlenince geçmişe yazılır ve yeni dönem için sıfırlanır.</p>
             </div>
             <?php if ($canEdit): ?>
             <button type="button" <?= jsIslem('ortakEkleModal') ?> class="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold transition shadow-sm">
@@ -804,7 +852,7 @@ $son1YilZam = abonelikSon1YilZamOrani($id, (float)$sub['price']);
                             <span class="text-slate-500 dark:text-slate-400"><?= htmlspecialchars($sh['notes'] ?? 'Ortak pay') ?></span>
                         </div>
                         <div class="flex items-center gap-3">
-                            <span class="font-bold text-slate-800 dark:text-slate-200"><?= paraFormat($sh['share_amount']) ?></span>
+                            <span class="font-bold text-slate-800 dark:text-slate-200"><?= paraFormat($sh['share_amount'], $sub['currency']) ?></span>
                             <button type="button" <?= $canEdit ? jsIslem('toggleSharePaid', [(int)$sh['id'], $sh['is_paid'] ? 0 : 1]) : 'disabled' ?>
                                 class="px-2.5 py-1 rounded-lg text-xs font-bold transition <?= $sh['is_paid'] ? 'bg-emerald-50 dark:bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-500/30' : 'bg-rose-50 dark:bg-rose-500/20 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-500/30' ?>">
                                 <?= $sh['is_paid'] ? '✓ Ödedi' : '✗ Bekliyor' ?>

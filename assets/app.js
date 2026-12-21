@@ -9,7 +9,7 @@
     var IZINLI = [
         'normalAboneligeCevir', 'abonelikIptalEt', 'odendiIsaretle', 'tarifeyeUyarla', 'gizleSifre',
         'ortakEkleModal', 'toggleSharePaid', 'silShare', 'kartListesiniYenile', 'silOnay', 'hapTiklandi',
-        'toggleBudgetEdit'
+        'toggleBudgetEdit', 'odemeEkle', 'odemeDuzenle', 'odemeSil', 'odemeOrtakDurum'
     ];
 
     function temaliSwal(ayar) {
@@ -19,36 +19,140 @@
         return window.Swal.fire(ayar);
     }
 
-    // Aboneliği ödendi olarak işaretler ve vadeyi bir sonraki döneme öteler
-    window.odendiIsaretle = function (id, baslik) {
-        temaliSwal({
-            titleText: 'Ödendi Olarak İşaretle',
-            text: '"' + baslik + '" için ödeme yapıldı olarak işaretlensin ve vade tarihi bir sonraki döneme ötelensin mi?',
-            icon: 'question',
+    function ajaxGonder(islem, alanlar) {
+        var form = new FormData();
+        form.append('action', islem);
+        form.append('csrf_token', document.querySelector('meta[name="csrf-token"]').content);
+        Object.keys(alanlar).forEach(function (k) {
+            if (alanlar[k] !== null && alanlar[k] !== undefined) form.append(k, alanlar[k]);
+        });
+        return fetch('ajax.php', { method: 'POST', body: form })
+            .then(function (r) { return r.json(); })
+            .catch(function () { return { success: false, message: 'Sunucu ile bağlantı kurulamadı.' }; });
+    }
+
+    function hataGoster(mesaj) {
+        return temaliSwal({ icon: 'error', titleText: 'Hata', text: mesaj || 'İşlem gerçekleştirilemedi.' });
+    }
+
+    function yenile() { window.location.reload(); }
+
+    // Sonucu gösterip sayfayı yeniler
+    function sonucGoster(data) {
+        if (!data.success) return hataGoster(data.message);
+        return temaliSwal({ icon: 'success', titleText: 'Başarılı!', text: data.message, showConfirmButton: false, timer: 1500 }).then(yenile);
+    }
+
+    function bugun() {
+        var t = new Date();
+        return new Date(t.getTime() - t.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+    }
+
+    // Tutar, tarih ve isteğe bağlı dekont soran pencere; vazgeçilirse null döner
+    function odemePenceresi(ayar) {
+        var alan = 'w-full p-3 mt-1 bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-xl text-base font-normal text-slate-900 dark:text-white';
+        return temaliSwal({
+            titleText: ayar.baslik,
+            html: '<p id="odeme_aciklama" class="text-sm mb-3"></p>'
+                + '<div class="space-y-3 text-left text-sm">'
+                + '<label class="block font-bold">Ödenen tutar (<span id="odeme_birim"></span>)<input id="odeme_tutar" type="number" inputmode="decimal" step="0.01" min="0" class="' + alan + '"></label>'
+                + '<label class="block font-bold">Ödeme tarihi<input id="odeme_tarih" type="date" class="' + alan + '"></label>'
+                + (ayar.dekont ? '<label class="block font-bold">Dekont (isteğe bağlı)<input id="odeme_dekont" type="file" accept=".pdf,.jpg,.jpeg,.png,.webp" class="' + alan + '"></label>' : '')
+                + '</div>',
             showCancelButton: true,
-            confirmButtonColor: '#10b981',
+            confirmButtonColor: '#047857',
             cancelButtonColor: '#64748b',
-            confirmButtonText: 'Evet, Ödendi',
-            cancelButtonText: 'Vazgeç'
-        }).then(function (sonuc) {
-            if (!sonuc.isConfirmed) return;
-            var form = new FormData();
-            form.append('action', 'odendi_isaretle');
-            form.append('subscription_id', id);
-            form.append('csrf_token', document.querySelector('meta[name="csrf-token"]').content);
-            fetch('ajax.php', { method: 'POST', body: form })
-                .then(function (r) { return r.json(); })
-                .then(function (data) {
-                    if (!data.success) {
-                        temaliSwal({ icon: 'error', titleText: 'Hata', text: data.message || 'İşlem gerçekleştirilemedi.' });
-                        return;
-                    }
-                    temaliSwal({ icon: 'success', titleText: 'Başarılı!', text: data.message, showConfirmButton: false, timer: 1500 })
-                        .then(function () { window.location.reload(); });
-                })
-                .catch(function () {
-                    temaliSwal({ icon: 'error', titleText: 'Hata', text: 'Sunucu ile bağlantı kurulamadı.' });
+            confirmButtonText: ayar.dugme,
+            cancelButtonText: 'Vazgeç',
+            didOpen: function () {
+                document.getElementById('odeme_aciklama').textContent = ayar.aciklama || '';
+                document.getElementById('odeme_birim').textContent = ayar.birim === 'TRY' ? 'TL' : ayar.birim;
+                document.getElementById('odeme_tutar').value = Number(ayar.tutar).toFixed(2);
+                var tarih = document.getElementById('odeme_tarih');
+                tarih.max = bugun();
+                tarih.value = ayar.tarih || bugun();
+            },
+            preConfirm: function () {
+                var tutar = document.getElementById('odeme_tutar').value;
+                var tarih = document.getElementById('odeme_tarih').value;
+                var dekont = document.getElementById('odeme_dekont');
+                if (tutar === '' || Number(tutar) < 0) {
+                    window.Swal.showValidationMessage('Geçerli bir tutar girin');
+                    return false;
+                }
+                if (!tarih || tarih > bugun()) {
+                    window.Swal.showValidationMessage('Ödeme tarihi bugün veya daha önce olmalı');
+                    return false;
+                }
+                return { amount: tutar, paid_at: tarih, receipt: dekont && dekont.files[0] ? dekont.files[0] : null };
+            }
+        }).then(function (s) { return s.isConfirmed ? s.value : null; });
+    }
+
+    // Ödemeyi kaydeder ve vadeyi bir sonraki döneme öteler
+    window.odendiIsaretle = function (id) {
+        ajaxGonder('odeme_bilgisi', { subscription_id: id }).then(function (b) {
+            if (!b.success) return hataGoster(b.message);
+            return odemePenceresi({
+                baslik: b.title, aciklama: b.due_date ? 'Vadesi: ' + b.due_date_formatted : '', dugme: 'Ödendi',
+                tutar: b.amount, birim: b.currency, dekont: true
+            }).then(function (deger) {
+                if (!deger) return;
+                deger.subscription_id = id;
+                deger.due_date = b.due_date || '';
+                return ajaxGonder('odendi_isaretle', deger).then(function (data) {
+                    if (!data.success) return hataGoster(data.message);
+                    return temaliSwal({
+                        icon: 'success', titleText: 'Ödeme kaydedildi', text: data.message,
+                        confirmButtonText: 'Tamam', confirmButtonColor: '#047857',
+                        showDenyButton: true, denyButtonText: 'Geri al', denyButtonColor: '#64748b',
+                        timer: 8000, timerProgressBar: true
+                    }).then(function (s) {
+                        if (!s.isDenied) return yenile();
+                        return ajaxGonder('odeme_sil', { payment_id: data.payment_id }).then(sonucGoster);
+                    });
                 });
+            });
+        });
+    };
+
+    // Uygulamadan önce yapılmış bir ödemeyi ekler; vade değişmez
+    window.odemeEkle = function (id) {
+        ajaxGonder('odeme_bilgisi', { subscription_id: id }).then(function (b) {
+            if (!b.success) return hataGoster(b.message);
+            return odemePenceresi({
+                baslik: 'Geçmiş ödeme ekle', aciklama: 'Sonraki vade tarihi değişmez.', dugme: 'Ekle',
+                tutar: b.amount, birim: b.currency, dekont: true
+            }).then(function (deger) {
+                if (!deger) return;
+                deger.subscription_id = id;
+                return ajaxGonder('odeme_ekle', deger).then(sonucGoster);
+            });
+        });
+    };
+
+    window.odemeDuzenle = function (odemeId, tutar, tarih, birim) {
+        odemePenceresi({ baslik: 'Ödemeyi düzelt', dugme: 'Kaydet', tutar: tutar, tarih: tarih, birim: birim }).then(function (deger) {
+            if (!deger) return;
+            deger.payment_id = odemeId;
+            return ajaxGonder('odeme_duzenle', deger).then(sonucGoster);
+        });
+    };
+
+    window.odemeSil = function (odemeId) {
+        temaliSwal({
+            icon: 'warning', titleText: 'Ödeme kaydı silinsin mi?',
+            text: 'Bu, aboneliğin son ödemesiyse vade tarihi de önceki haline döner. Ekli dekont silinir.',
+            showCancelButton: true, confirmButtonText: 'Sil', cancelButtonText: 'Vazgeç',
+            confirmButtonColor: '#be123c', cancelButtonColor: '#64748b'
+        }).then(function (s) {
+            if (s.isConfirmed) ajaxGonder('odeme_sil', { payment_id: odemeId }).then(sonucGoster);
+        });
+    };
+
+    window.odemeOrtakDurum = function (payId, durum) {
+        ajaxGonder('odeme_ortak_durum', { payment_share_id: payId, status: durum }).then(function (data) {
+            if (data.success) yenile(); else hataGoster(data.message);
         });
     };
 

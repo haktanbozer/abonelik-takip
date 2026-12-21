@@ -12,7 +12,7 @@ if (!defined('HEADER_INCLUDED') && !isset($pdo)) {
 }
 
 /** Uygulanan son migration. Yeni bir migration eklendiğinde bu değer onun adıyla değiştirilmelidir. */
-const SEMA_SON_SURUM = 'v23_beni_hatirla';
+const SEMA_SON_SURUM = 'v24_odeme_gecmisi';
 
 function semaGuncelle(PDO $pdo) {
     // Oturumda zaten doğrulanmışsa sıfır sorguyla hemen dön
@@ -470,6 +470,42 @@ function semaGuncelle(PDO $pdo) {
                         `expires_at` DATETIME NOT NULL,
                         INDEX (`user_id`),
                         INDEX (`expires_at`)
+                    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+                ");
+            },
+            'v24_odeme_gecmisi' => function($pdo) {
+                $pdo->exec("
+                    CREATE TABLE IF NOT EXISTS `payments` (
+                        `id` INT AUTO_INCREMENT PRIMARY KEY,
+                        `subscription_id` INT NULL,
+                        `title` VARCHAR(150) NOT NULL,
+                        `category_name` VARCHAR(100) NULL,
+                        `payer_user_id` INT NULL,
+                        `created_by` INT NULL,
+                        `amount` DECIMAL(10, 2) NOT NULL,
+                        `currency` VARCHAR(5) NOT NULL DEFAULT 'TRY',
+                        `paid_at` DATE NOT NULL,
+                        `closes_period` TINYINT(1) NOT NULL DEFAULT 0,
+                        `due_date` DATE NULL,
+                        `next_due_date` DATE NULL,
+                        `payment_source` VARCHAR(255) NULL,
+                        `receipt_file` VARCHAR(255) NULL,
+                        `receipt_name` VARCHAR(255) NULL,
+                        `created_at` DATETIME DEFAULT CURRENT_TIMESTAMP,
+                        INDEX `idx_pay_sub` (`subscription_id`, `paid_at`),
+                        INDEX `idx_pay_payer` (`payer_user_id`, `paid_at`),
+                        INDEX `idx_pay_date` (`paid_at`)
+                    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+                ");
+                $pdo->exec("
+                    CREATE TABLE IF NOT EXISTS `payment_shares` (
+                        `id` INT AUTO_INCREMENT PRIMARY KEY,
+                        `payment_id` INT NOT NULL,
+                        `share_id` INT NULL,
+                        `person_name` VARCHAR(100) NOT NULL,
+                        `amount` DECIMAL(10, 2) NOT NULL DEFAULT 0.00,
+                        `is_paid` TINYINT(1) NOT NULL DEFAULT 0,
+                        INDEX (`payment_id`)
                     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
                 ");
             }

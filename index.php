@@ -237,6 +237,17 @@ try {
     $stmtOverdue->execute($gorunurParam);
     $overduePayments = $stmtOverdue->fetchAll();
 
+    // Bu ay gerçekten ödenenler
+    $stmtOdenen = $pdo->prepare("
+        SELECT p.currency, SUM(p.amount) as toplam
+        FROM payments p LEFT JOIN subscriptions s ON s.id = p.subscription_id
+        WHERE p.paid_at >= ? " . ($isAdmin ? '' : 'AND p.payer_user_id = ?') . " {$locSql}
+        GROUP BY p.currency
+        ORDER BY FIELD(p.currency, 'GBP', 'EUR', 'USD', 'TRY') DESC
+    ");
+    $stmtOdenen->execute(array_merge([date('Y-m-01')], $gorunurParam));
+    $buAyOdenen = $stmtOdenen->fetchAll(PDO::FETCH_KEY_PAIR);
+
     // Yaklaşan Ödemelerin Döviz Bazlı Toplamı
     $upcomingTotalsByCurrency = [];
     foreach ($upcomingPayments as $up) {
@@ -266,6 +277,7 @@ try {
     $personalBudgets = [];
     $upcomingPayments = [];
     $overduePayments = [];
+    $buAyOdenen = [];
     $anaBirim = 'TRY';
     $upcomingCommitments = [];
     $upcomingTrials = [];
@@ -457,6 +469,10 @@ if ($budgetPercent > 100) {
             <span>Toplam Tutar:</span>
             <div class="min-w-0 max-w-full"><?= dovizRozetleriHtml($upcomingTotalsByCurrency) ?></div>
         </div>
+        <a href="odeme-gecmisi.php" class="mt-2 pt-2 border-t border-slate-100 dark:border-slate-800 flex flex-wrap items-center justify-between gap-1 text-xs text-slate-600 dark:text-slate-400 hover:text-blue-600 dark:hover:text-blue-400">
+            <span>Bu ay ödenen: <b><?= dovizMetni($buAyOdenen) ?></b></span>
+            <span class="font-bold text-blue-600 dark:text-blue-400">Geçmiş &rarr;</span>
+        </a>
     </div>
 
 </div>

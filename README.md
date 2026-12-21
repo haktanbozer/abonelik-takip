@@ -86,6 +86,11 @@ Hem dijital platformlarınızı (Netflix, Spotify, ChatGPT vb.), hem ev faturala
 * Ay boyunca hangi gün ne kadar para çıkacağını gösteren interaktif takvim ızgarası.
 * Fatura kesim günleri ve son ödeme günleri farklı renklerde görselleştirilir.
 
+### 12.1 🧾 Ödeme Geçmişi (`odeme-gecmisi.php`)
+* "Ödendi" işaretlenirken gerçek tutar, ödeme tarihi ve isteğe bağlı dekont kaydedilir; yanlış işaretleme geri alınabilir.
+* Aylık toplam, önceki ayla karşılaştırma ve kategori dağılımı gösterilir. Eski ödemeler elle eklenebilir.
+* Ortak masraflarda kimin hangi dönem payını ödediği ayrı ayrı tutulur.
+
 ### 13. 🤖 Otomatik Bildirim Motoru (`cron-mail.php`)
 * cPanel veya Linux crontab üzerinden her sabah arka planda otomatik çalışır.
 * Fatura, taahhüt ve deneme sürümü uyarılarını doğrudan ilgili üyeye HTML e-posta olarak iletir.
@@ -197,7 +202,7 @@ abonelik-takip/
 ├── nginx.conf.example      # Nginx için eşdeğer erişim kuralları
 ├── guvenlik.php            # Güvenlik başlıkları (CSP), PHP uyumluluğu ve koruma dosyaları
 ├── db.php                  # Veritabanı bağlantısı ve çekirdek fonksiyonlar
-├── migrations.php          # Otomatik versiyon ve şema göç yöneticisi (v1..v23)
+├── migrations.php          # Otomatik versiyon ve şema göç yöneticisi (v1..v24)
 ├── header.php              # Navigasyon, acil bildirimler ve CSP başlıkları
 ├── footer.php              # Sayfa altlığı, tema yöneticisi ve scriptler
 ├── sidebar.php             # Yönetim yan menüsü
@@ -206,6 +211,8 @@ abonelik-takip/
 ├── abonelik-ekle.php       # Yeni abonelik / fatura ekleme formu
 ├── abonelik-duzenle.php    # Abonelik güncelleme formu
 ├── abonelik-detay.php      # Abonelik detay sayfası ve Master PIN çözücü
+├── odeme.php               # Ödeme kaydetme, vade hesaplama ve geri alma fonksiyonları
+├── odeme-gecmisi.php       # Aylık ödeme geçmişi
 ├── fatura-takvimi.php      # İnteraktif aylık nakit akışı takvimi
 ├── kredi-kartlari.php      # Kredi kartları ve banka hesapları yönetimi
 ├── secim.php               # Aktif portföy/alan/kart hızlı geçiş ekranı

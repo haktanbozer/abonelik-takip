@@ -39,6 +39,7 @@ register_shutdown_function(function() {
 });
 
 require_once __DIR__ . '/db.php';
+require_once __DIR__ . '/odeme.php';
 
 // Oturum Doğrulama: sayfalarla aynı kontrol (durum, rol, şifre değişimi), yönlendirme yerine JSON
 $oturumDurumu = oturumDogrula();
@@ -96,6 +97,9 @@ switch ($action) {
             $stmtAtt = $pdo->prepare("SELECT attachment_file FROM subscriptions WHERE id = ?");
             $stmtAtt->execute([$id]);
             $oldAtt = $stmtAtt->fetchColumn();
+
+            // Harcama geçmişi kalır; yalnızca silinen abonelikle bağı kaldırılır
+            $pdo->prepare("UPDATE payments SET subscription_id = NULL WHERE subscription_id = ?")->execute([$id]);
 
             // Ana kaydı sil
             $del = $pdo->prepare("DELETE FROM subscriptions WHERE id = ?");
@@ -426,132 +430,143 @@ switch ($action) {
         }
         break;
 
-    // 8. Aboneliği Ödendi Olarak İşaretle (Periyodu Ötele - Ay Sonu Gün Kayması Önleyicili)
+    // 8. Ödeme penceresi için önerilen tutar ve vade
+    case 'odeme_bilgisi':
+        csrfKontrol($_POST['csrf_token'] ?? '');
+        $sub = odemeAboneligi((int)($_POST['subscription_id'] ?? 0), $userId, ($_SESSION['role'] ?? 'USER') === 'ADMIN');
+        if (!$sub) {
+            jsonYanit(['success' => false, 'message' => 'Bu aboneliği güncelleme yetkiniz bulunmuyor.']);
+        }
+        jsonYanit([
+            'success' => true,
+            'title' => $sub['title'],
+            'amount' => $sub['tutar'],
+            'currency' => $sub['currency'],
+            'due_date' => $sub['next_payment_date'],
+            'due_date_formatted' => tarihFormat($sub['next_payment_date'])
+        ]);
+        break;
+
+    // 8.1 Ödendi olarak işaretle (dönemi kapatır) veya geçmiş bir ödeme ekle (vadeye dokunmaz)
     case 'odendi_isaretle':
+    case 'odeme_ekle':
         csrfKontrol($_POST['csrf_token'] ?? '');
         $subId = (int)($_POST['subscription_id'] ?? $_POST['id'] ?? 0);
-        if (!$subId) {
-            echo json_encode(['success' => false, 'message' => 'Geçersiz abonelik ID.']);
-            exit;
+        $isAdmin = (($_SESSION['role'] ?? 'USER') === 'ADMIN');
+        $donemiKapat = ($action === 'odendi_isaretle');
+
+        $sub = odemeAboneligi($subId, $userId, $isAdmin);
+        if (!$sub) {
+            sistemLogla("Yetkisiz Ödendi İşaretleme Girişimi (IDOR): Sub ID {$subId}, User ID {$userId}", 'SECURITY');
+            jsonYanit(['success' => false, 'message' => 'Bu aboneliği güncelleme yetkiniz bulunmuyor.']);
+        }
+        $tutar = isset($_POST['amount']) ? tutarOku($_POST['amount']) : $sub['tutar'];
+        $tarih = isset($_POST['paid_at']) ? odemeTarihiOku($_POST['paid_at']) : date('Y-m-d');
+        if ($tutar === null) {
+            jsonYanit(['success' => false, 'message' => 'Geçerli bir tutar girin.']);
+        }
+        if ($tarih === null) {
+            jsonYanit(['success' => false, 'message' => 'Ödeme tarihi bugün veya daha önce olmalı.']);
+        }
+        try {
+            $belge = belgeYukle($_FILES['receipt'] ?? null);
+        } catch (RuntimeException $e) {
+            jsonYanit(['success' => false, 'message' => $e->getMessage()]);
         }
 
         try {
-            $isAdmin = (($_SESSION['role'] ?? 'USER') === 'ADMIN');
-            if ($isAdmin) {
-                $stmt = $pdo->prepare("
-                    SELECT s.id, s.title, s.billing_cycle, s.next_payment_date,
-                           u.due_day as util_due_day, bes.payment_day as bes_due_day,
-                           c.type as category_type,
-                           ins.payment_type as ins_payment_type, ins.installment_count as ins_installment_count, ins.installment_amount as ins_installment_amount,
-                           ins.policy_start_date as ins_start_date, ins.policy_end_date as ins_end_date
-                    FROM subscriptions s
-                    LEFT JOIN categories c ON s.category_id = c.id
-                    LEFT JOIN subscription_utility_details u ON s.id = u.subscription_id
-                    LEFT JOIN subscription_bes_details bes ON s.id = bes.subscription_id
-                    LEFT JOIN subscription_insurance_details ins ON s.id = ins.subscription_id
-                    WHERE s.id = ?
-                ");
-                $stmt->execute([$subId]);
+            $pdo->beginTransaction();
+            $sub = odemeAboneligi($subId, $userId, $isAdmin, true);
+            // Aynı dönem iki sekmeden veya çift tıklamayla iki kez ödenmiş sayılmasın
+            if (!$sub || ($donemiKapat && isset($_POST['due_date']) && $_POST['due_date'] !== (string)$sub['next_payment_date'])) {
+                $pdo->rollBack();
+                belgeSil($belge['file'] ?? null);
+                jsonYanit(['success' => false, 'message' => 'Bu dönem az önce işaretlenmiş. Sayfayı yenileyip kontrol edin.']);
+            }
+            $odeme = odemeKaydet($sub, $userId, $tutar, $tarih, $belge, $donemiKapat);
+            $pdo->commit();
+
+            sistemLogla("Ödeme Kaydedildi: Abonelik ID {$subId} ({$sub['title']}), " . paraFormat($tutar, $sub['currency']) . ', Yeni Vade: ' . ($odeme['yeni_vade'] ?? '-'), 'INFO');
+            if (!$donemiKapat) {
+                $mesaj = 'Geçmiş ödeme eklendi.';
+            } elseif ($sub['tek_seferlik']) {
+                $mesaj = 'Tek seferlik ödeme tamamlandı olarak işaretlendi.';
             } else {
-                $stmt = $pdo->prepare("
-                    SELECT s.id, s.title, s.billing_cycle, s.next_payment_date,
-                           u.due_day as util_due_day, bes.payment_day as bes_due_day,
-                           c.type as category_type,
-                           ins.payment_type as ins_payment_type, ins.installment_count as ins_installment_count, ins.installment_amount as ins_installment_amount,
-                           ins.policy_start_date as ins_start_date, ins.policy_end_date as ins_end_date
-                    FROM subscriptions s 
-                    LEFT JOIN categories c ON s.category_id = c.id
-                    LEFT JOIN subscription_utility_details u ON s.id = u.subscription_id
-                    LEFT JOIN subscription_bes_details bes ON s.id = bes.subscription_id
-                    LEFT JOIN subscription_insurance_details ins ON s.id = ins.subscription_id
-                    WHERE s.id = ? AND (s.user_id = ? OR s.payer_user_id = ?)
-                ");
-                $stmt->execute([$subId, $userId, $userId]);
+                $mesaj = 'Sonraki vade: ' . tarihFormat($odeme['yeni_vade']);
             }
-            $sub = $stmt->fetch();
-
-            if (!$sub) {
-                sistemLogla("Yetkisiz Ödendi İşaretleme Girişimi (IDOR): Sub ID {$subId}, User ID {$userId}", 'SECURITY');
-                echo json_encode(['success' => false, 'message' => 'Bu aboneliği güncelleme yetkiniz bulunmuyor.']);
-                exit;
-            }
-
-            $isInsuranceInstallment = ($sub['category_type'] === 'insurance' && ($sub['ins_payment_type'] ?? '') === 'installment');
-
-            // Mevcut ödeme tarihi ve periyot
-            $currentDateStr = !empty($sub['next_payment_date']) ? $sub['next_payment_date'] : date('Y-m-d');
-            $currentTs = strtotime($currentDateStr);
-
-            // Orijinal günü belirle (Ay Sonu Gün Kayması - Calendar Drift Önleyici)
-            $targetDay = (int)date('j', $currentTs);
-            if (!empty($sub['util_due_day']) && (int)$sub['util_due_day'] >= 1 && (int)$sub['util_due_day'] <= 31) {
-                $targetDay = (int)$sub['util_due_day'];
-            } elseif (!empty($sub['bes_due_day']) && (int)$sub['bes_due_day'] >= 1 && (int)$sub['bes_due_day'] <= 31) {
-                $targetDay = (int)$sub['bes_due_day'];
-            } elseif ($isInsuranceInstallment && !empty($sub['ins_start_date'])) {
-                $targetDay = (int)date('j', strtotime($sub['ins_start_date']));
-            }
-
-            $origYear = (int)date('Y', $currentTs);
-            $origMonth = (int)date('n', $currentTs);
-
-            // Eklenecek ay sayısı
-            $addMonths = 1;
-            if ($isInsuranceInstallment) {
-                // Taksitli poliçelerde periyot otomatik olarak aylık gibi davranır ve her ay 1 ay ötelenir
-                $addMonths = 1;
-            } else {
-                switch ($sub['billing_cycle']) {
-                    case 'annual':
-                        $addMonths = 12;
-                        break;
-                    case 'quarterly':
-                        $addMonths = 3;
-                        break;
-                    case 'semi_annual':
-                        $addMonths = 6;
-                        break;
-                    case 'monthly':
-                    default:
-                        $addMonths = 1;
-                        break;
-                }
-            }
-
-            // Hedef yıl ve ay hesabı
-            $totalMonth = $origMonth + $addMonths;
-            $newYear = $origYear + intdiv($totalMonth - 1, 12);
-            $newMonth = (($totalMonth - 1) % 12) + 1;
-
-            // Hedef ayın çekeceği maksimum gün sayısı (Örn: Şubat 28/29, Nisan 30)
-            $maxDaysInNewMonth = (int)date('t', strtotime(sprintf('%04d-%02d-01', $newYear, $newMonth)));
-            $newDay = min($targetDay, $maxDaysInNewMonth);
-
-            $newDate = sprintf('%04d-%02d-%02d', $newYear, $newMonth, $newDay);
-
-            // Tek seferlik ödemenin sonraki dönemi yoktur
-            $tekSeferlik = !$isInsuranceInstallment && $sub['billing_cycle'] === 'one_time';
-            if ($tekSeferlik) {
-                $newDate = null;
-            }
-
-            $upd = $pdo->prepare("UPDATE subscriptions SET next_payment_date = ?, billing_cycle = IF(? = 1, 'monthly', billing_cycle) WHERE id = ?");
-            $upd->execute([$newDate, $isInsuranceInstallment ? 1 : 0, $subId]);
-
-            sistemLogla("Abonelik Ödendi Olarak İşaretlendi: ID {$subId} ({$sub['title']}), Yeni Tarih: " . ($newDate ?? 'yok'), 'INFO');
-
-            echo json_encode([
+            jsonYanit([
                 'success' => true,
-                'message' => $tekSeferlik
-                    ? 'Tek seferlik ödeme tamamlandı olarak işaretlendi.'
-                    : 'Abonelik ödendi olarak işaretlendi ve bir sonraki döneme ötelendi.',
+                'message' => $mesaj,
+                'payment_id' => $odeme['id'],
                 'subscription_id' => $subId,
-                'next_payment_date' => $newDate,
-                'next_payment_date_formatted' => tarihFormat($newDate)
+                'next_payment_date' => $odeme['yeni_vade'],
+                'next_payment_date_formatted' => tarihFormat($odeme['yeni_vade'])
             ]);
         } catch (Exception $e) {
-            sistemLogla("Ödendi işaretleme hatası: " . $e->getMessage(), 'ERROR');
-            echo json_encode(['success' => false, 'message' => 'İşlem gerçekleştirilemedi. Lütfen tekrar deneyin.']);
+            if ($pdo->inTransaction()) {
+                $pdo->rollBack();
+            }
+            belgeSil($belge['file'] ?? null);
+            sistemLogla("Ödeme kaydetme hatası: " . $e->getMessage(), 'ERROR');
+            jsonYanit(['success' => false, 'message' => 'Ödeme kaydedilemedi. Lütfen tekrar deneyin.']);
+        }
+        break;
+
+    // 8.2 Ödeme kaydını düzelt, sil / geri al
+    case 'odeme_duzenle':
+    case 'odeme_sil':
+        csrfKontrol($_POST['csrf_token'] ?? '');
+        try {
+            $pdo->beginTransaction();
+            $odeme = odemeGetir((int)($_POST['payment_id'] ?? 0), $userId, ($_SESSION['role'] ?? 'USER') === 'ADMIN', true);
+            if (!$odeme) {
+                $pdo->rollBack();
+                jsonYanit(['success' => false, 'message' => 'Ödeme kaydı bulunamadı veya yetkiniz yok.']);
+            }
+            if ($action === 'odeme_duzenle') {
+                $tutar = tutarOku($_POST['amount'] ?? '');
+                $tarih = odemeTarihiOku($_POST['paid_at'] ?? '');
+                if ($tutar === null || $tarih === null) {
+                    $pdo->rollBack();
+                    jsonYanit(['success' => false, 'message' => 'Geçerli bir tutar ve bugünden ileri olmayan bir tarih girin.']);
+                }
+                $pdo->prepare("UPDATE payments SET amount = ?, paid_at = ? WHERE id = ?")->execute([$tutar, $tarih, $odeme['id']]);
+                $mesaj = 'Ödeme kaydı güncellendi.';
+            } else {
+                $mesaj = odemeGeriAl($odeme)
+                    ? 'Ödeme geri alındı. Vade: ' . tarihFormat($odeme['due_date'])
+                    : 'Ödeme kaydı silindi. Vade tarihi değişmedi.';
+            }
+            $pdo->commit();
+            if ($action === 'odeme_sil') {
+                belgeSil($odeme['receipt_file']);
+            }
+            sistemLogla("{$mesaj} Ödeme ID {$odeme['id']} ({$odeme['title']}), Kullanıcı: {$userId}", 'INFO');
+            jsonYanit(['success' => true, 'message' => $mesaj]);
+        } catch (Exception $e) {
+            if ($pdo->inTransaction()) {
+                $pdo->rollBack();
+            }
+            sistemLogla("Ödeme kaydı güncelleme hatası: " . $e->getMessage(), 'ERROR');
+            jsonYanit(['success' => false, 'message' => 'İşlem gerçekleştirilemedi. Lütfen tekrar deneyin.']);
+        }
+        break;
+
+    // 8.3 Geçmiş dönemde bir ortağın payını ödeyip ödemediği
+    case 'odeme_ortak_durum':
+        csrfKontrol($_POST['csrf_token'] ?? '');
+        try {
+            $stmt = $pdo->prepare("SELECT id, payment_id FROM payment_shares WHERE id = ?");
+            $stmt->execute([(int)($_POST['payment_share_id'] ?? 0)]);
+            $pay = $stmt->fetch();
+            if (!$pay || !odemeGetir($pay['payment_id'], $userId, ($_SESSION['role'] ?? 'USER') === 'ADMIN')) {
+                jsonYanit(['success' => false, 'message' => 'Kayıt bulunamadı veya yetkiniz yok.']);
+            }
+            $pdo->prepare("UPDATE payment_shares SET is_paid = ? WHERE id = ?")->execute([!empty($_POST['status']) ? 1 : 0, $pay['id']]);
+            jsonYanit(['success' => true, 'message' => 'Ortak payı güncellendi.']);
+        } catch (Exception $e) {
+            sistemLogla("Ortak payı güncelleme hatası: " . $e->getMessage(), 'ERROR');
+            jsonYanit(['success' => false, 'message' => 'İşlem gerçekleştirilemedi. Lütfen tekrar deneyin.']);
         }
         break;
 

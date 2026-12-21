@@ -12,22 +12,35 @@ $userRole = $_SESSION['role'] ?? 'USER';
 $isAdmin = ($userRole === 'ADMIN');
 
 $id = (int)($_GET['id'] ?? 0);
+$odemeId = (int)($_GET['odeme'] ?? 0); // verilirse aboneliğin belgesi yerine ödeme dekontu indirilir
 $viewInline = !empty($_GET['view']); // 1 ise tarayıcıda aç (PDF / Resim), yoksa direkt indir
 
-if (!$id) {
+if (!$id && !$odemeId) {
     http_response_code(400);
     die("Geçersiz abonelik referansı.");
 }
 
 try {
-    $stmt = $pdo->prepare("SELECT id, user_id, payer_user_id, attachment_file, attachment_name FROM subscriptions WHERE id = ?");
-    $stmt->execute([$id]);
+    if ($odemeId) {
+        // Abonelik silindiyse yetki ödemeyi yapan kişiye göre belirlenir
+        $stmt = $pdo->prepare("
+            SELECT s.id, s.user_id, COALESCE(s.payer_user_id, p.payer_user_id) as payer_user_id,
+                   p.receipt_file as attachment_file, p.receipt_name as attachment_name
+            FROM payments p LEFT JOIN subscriptions s ON s.id = p.subscription_id
+            WHERE p.id = ?
+        ");
+        $stmt->execute([$odemeId]);
+    } else {
+        $stmt = $pdo->prepare("SELECT id, user_id, payer_user_id, attachment_file, attachment_name FROM subscriptions WHERE id = ?");
+        $stmt->execute([$id]);
+    }
     $sub = $stmt->fetch();
 
     if (!$sub) {
         http_response_code(404);
-        die("Abonelik kaydı bulunamadı.");
+        die("Kayıt bulunamadı.");
     }
+    $id = (int)$sub['id'];
 
     // Yetki & IDOR Kontrolü
     if (!$isAdmin) {
