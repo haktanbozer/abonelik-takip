@@ -11,15 +11,6 @@ if (!isset($pdo)) {
     die('Doğrudan erişim engellendi.');
 }
 
-/** "1.250,50" ve "1250.50" biçimlerini okur; geçersizse null döner. */
-function tutarOku($deger) {
-    $deger = str_replace([' ', "\xC2\xA0"], '', is_scalar($deger) ? (string)$deger : '');
-    if (strpos($deger, ',') !== false) {
-        $deger = str_replace(',', '.', str_replace('.', '', $deger));
-    }
-    return preg_match('/^\d{1,8}(\.\d+)?$/', $deger) ? round((float)$deger, 2) : null;
-}
-
 /** Bugünden ileri olmayan geçerli bir Y-m-d tarihi döner, değilse null. */
 function odemeTarihiOku($deger) {
     $deger = is_string($deger) ? $deger : '';

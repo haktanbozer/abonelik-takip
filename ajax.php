@@ -243,9 +243,9 @@ switch ($action) {
         csrfKontrol($_POST['csrf_token'] ?? '');
         $subId = (int)($_POST['subscription_id'] ?? 0);
         $name = trim($_POST['name'] ?? '');
-        $amount = (float)str_replace(',', '.', $_POST['amount'] ?? 0);
+        $amount = tutarOku($_POST['amount'] ?? '');
 
-        if (!$subId || empty($name)) {
+        if (!$subId || empty($name) || $amount === null) {
             echo json_encode(['success' => false, 'message' => 'Eksik bilgi.']);
             exit;
         }
@@ -699,15 +699,10 @@ switch ($action) {
     // 12. Aylık Bütçe Limiti Güncelleme
     case 'butce_guncelle':
         csrfKontrol($_POST['csrf_token'] ?? '');
-        $rawVal = trim($_POST['monthly_budget'] ?? '0');
-        $rawVal = str_replace(' ', '', $rawVal);
-        if (strpos($rawVal, ',') !== false && strpos($rawVal, '.') !== false) {
-            $rawVal = str_replace('.', '', $rawVal);
-            $rawVal = str_replace(',', '.', $rawVal);
-        } else {
-            $rawVal = str_replace(',', '.', $rawVal);
+        $budget = tutarOku($_POST['monthly_budget'] ?? '');
+        if ($budget === null) {
+            jsonYanit(['success' => false, 'message' => 'Geçerli bir tutar girin.']);
         }
-        $budget = max(0, (float)$rawVal);
         try {
             $pdo->prepare("UPDATE users SET monthly_budget = ? WHERE id = ?")->execute([$budget, $userId]);
             sistemLogla("AJAX: Aylık Bütçe Hedefi Güncellendi: {$budget} ₺ (User ID {$userId})", 'INFO');

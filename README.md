@@ -184,7 +184,7 @@ Servis özel başlık destekliyorsa anahtarı adres yerine `Authorization: Beare
 ```
 abonelik-takip/
 ├── assets/                 # Ortak JavaScript ve SweetAlert2 yerel kopyası
-├── components/             # Yeniden kullanılabilir UI bileşenleri
+├── components/             # Ortak abonelik formu, grafikler ve ödeme satırları
 ├── icons/                  # PWA ve favicon uygulama ikonları
 ├── logs/                   # Sistem ve güvenlik logları (.htaccess ile korumalı)
 ├── PHPMailer/              # Gömülü PHPMailer v7 kütüphanesi

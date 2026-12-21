@@ -31,15 +31,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     // 0. Aylık Harcama Bütçesi
     if ($formType === 'butce') {
-        $rawVal = trim($_POST['monthly_budget'] ?? '0');
-        $rawVal = str_replace(' ', '', $rawVal);
-        if (strpos($rawVal, ',') !== false && strpos($rawVal, '.') !== false) {
-            $rawVal = str_replace('.', '', $rawVal);
-            $rawVal = str_replace(',', '.', $rawVal);
-        } else {
-            $rawVal = str_replace(',', '.', $rawVal);
-        }
-        $monthlyBudget = max(0, (float)$rawVal);
+        $monthlyBudget = tutarOku($_POST['monthly_budget'] ?? '') ?? 0;
         try {
             $pdo->prepare("UPDATE users SET monthly_budget = ? WHERE id = ?")->execute([$monthlyBudget, $userId]);
             $user['monthly_budget'] = $monthlyBudget;

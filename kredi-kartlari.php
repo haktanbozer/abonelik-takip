@@ -52,7 +52,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $cardLast4 = trim($_POST['card_last_4'] ?? '');
         $statementCutDay = (int)($_POST['statement_cut_day'] ?? 1);
         $dueDay = (int)($_POST['due_day'] ?? 10);
-        $limitAmount = !empty($_POST['limit_amount']) ? (float)str_replace(',', '.', $_POST['limit_amount']) : null;
+        $limitAmount = tutarOku($_POST['limit_amount'] ?? '');
         $color = str_replace('slate-850', 'slate-800', $_POST['color'] ?? 'from-slate-800 to-slate-950');
         $cardOwnerId = ($isAdmin && !empty($_POST['user_id'])) ? (int)$_POST['user_id'] : $userId;
 
@@ -92,7 +92,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $cardLast4 = trim($_POST['card_last_4'] ?? '');
         $statementCutDay = (int)($_POST['statement_cut_day'] ?? 1);
         $dueDay = (int)($_POST['due_day'] ?? 10);
-        $limitAmount = !empty($_POST['limit_amount']) ? (float)str_replace(',', '.', $_POST['limit_amount']) : null;
+        $limitAmount = tutarOku($_POST['limit_amount'] ?? '');
         $color = str_replace('slate-850', 'slate-800', $_POST['color'] ?? 'from-slate-800 to-slate-950');
         $cardOwnerId = ($isAdmin && !empty($_POST['user_id'])) ? (int)$_POST['user_id'] : $userId;
 

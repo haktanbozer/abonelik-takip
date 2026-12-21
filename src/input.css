@@ -21,3 +21,6 @@
 .viz-soluk { background-color: var(--viz-soluk); }
 [data-ipucu]:hover .viz-1, [data-ipucu]:focus .viz-1,
 [data-ipucu]:hover .viz-soluk, [data-ipucu]:focus .viz-soluk { filter: brightness(1.15); }
+
+/* Koyu temada tarayıcının kendi simgeleri (takvim, ok) de açık renk olsun */
+.dark input, .dark select, .dark textarea { color-scheme: dark; }

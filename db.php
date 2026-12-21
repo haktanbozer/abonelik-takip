@@ -527,12 +527,14 @@ function kullaniciKonumlariGetir($userId, $userRole = 'USER') {
 function mekanKategoriTurleri($locationOrId) {
     global $pdo;
     
-    // Sistemde tanımlı tüm bağlı türleri dinamik al
-    $allRegisteredTypes = ['digital', 'utility', 'telecom', 'insurance', 'bes', 'vehicle', 'general', 'tax'];
+    // Sistemde tanımlı tüm bağlı türleri dinamik al (istek başına bir kez)
+    static $kayitliTurler = null;
+    $allRegisteredTypes = $kayitliTurler ?? ['digital', 'utility', 'telecom', 'insurance', 'bes', 'vehicle', 'general', 'tax'];
     try {
-        $dbTypes = $pdo->query("SELECT type_key FROM category_types ORDER BY sort_order ASC")->fetchAll(PDO::FETCH_COLUMN);
-        if (!empty($dbTypes)) {
-            $allRegisteredTypes = $dbTypes;
+        if ($kayitliTurler === null) {
+            $dbTypes = $pdo->query("SELECT type_key FROM category_types ORDER BY sort_order ASC")->fetchAll(PDO::FETCH_COLUMN);
+            $kayitliTurler = $dbTypes ?: $allRegisteredTypes;
+            $allRegisteredTypes = $kayitliTurler;
         }
     } catch (Exception $e) {}
 
@@ -894,6 +896,42 @@ function tasarrufOnerileriniGetir($userId = null, $isAdmin = false, $locationId 
 }
 
 // 10.7. Form girdisi yardımcıları
+/** "1.250,50", "1250.50" ve binlik ayraçlı "1.250" biçimlerini okur; geçersizse null döner. */
+function tutarOku($deger) {
+    $deger = preg_replace('/\s|\xC2\xA0/', '', is_scalar($deger) ? (string)$deger : '');
+    if (strpos($deger, ',') !== false) {
+        $deger = str_replace(',', '.', str_replace('.', '', $deger));
+    } elseif (preg_match('/^[1-9]\d{0,2}(\.\d{3})+$/', $deger)) {
+        $deger = str_replace('.', '', $deger);
+    }
+    return preg_match('/^\d{1,8}(\.\d+)?$/', $deger) ? round((float)$deger, 2) : null;
+}
+
+/**
+ * Formdaki isteğe bağlı tutar alanı: boşsa null döner.
+ * @throws RuntimeException Yazılan değer tutar değilse, kullanıcıya gösterilebilir mesajla
+ */
+function tutarAlani($ad, $etiket) {
+    $ham = trim(is_scalar($_POST[$ad] ?? '') ? (string)($_POST[$ad] ?? '') : '');
+    if ($ham === '') {
+        return null;
+    }
+    $tutar = tutarOku($ham);
+    if ($tutar === null) {
+        throw new RuntimeException("{$etiket} geçerli bir tutar olmalı (örn. 1.250,50).");
+    }
+    return $tutar;
+}
+
+/** Kategorinin formda ve listelerde kullanılan türü (vergi adlı kategoriler 'tax' sayılır, MTV hariç) */
+function kategoriTuru(array $kategori) {
+    $metin = mb_strtolower(str_replace(['İ', 'I'], ['i', 'ı'], $kategori['name'] . ' ' . ($kategori['slug'] ?? '')), 'UTF-8');
+    if (!preg_match('/motorlu|mtv/u', $metin) && preg_match('/vergi|maliye|\bgss\b/u', $metin)) {
+        return 'tax';
+    }
+    return $kategori['type'] === 'vergi' ? 'tax' : ($kategori['type'] ?: 'general');
+}
+
 function secenekDogrula($deger, array $izinliler, $varsayilan) {
     return in_array($deger, $izinliler, true) ? $deger : $varsayilan;
 }
