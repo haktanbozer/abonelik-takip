@@ -26,6 +26,21 @@ Abonelik ve Fatura Takip Sistemi projesine katkıda bulunmak istediğiniz için 
 
 ---
 
+## 🧪 Testler
+
+Testler uygulamanın geçici bir kopyasını kurar, gerçek HTTP isteklerini dener ve ardından her şeyi siler. PHP (`curl` eklentisiyle) ile MySQL/MariaDB dışında bir şey gerekmez; Linux ve macOS'ta çalışır.
+
+```bash
+TEST_DB_USER=root TEST_DB_PASS=sifre php tests/calistir.php
+```
+
+* Varsayılan veritabanı adı `abonelik_test`'tir ve **her çalıştırmada silinip yeniden oluşturulur**. Başka bir ad için `TEST_DB_NAME` kullanın; adında `test` geçmelidir.
+* Tek konu için adının bir parçasını yazın: `php tests/calistir.php odeme`
+* Yeni özellik veya hata düzeltmesiyle birlikte `tests/testler/` altına test ekleyin. Her dosya kendi üyelerini `yeniUye()` ile oluşturur.
+* GitHub'da her pull request PHP 7.3–8.5 üzerinde otomatik denenir.
+
+---
+
 ## 🚀 Geliştirme ve PR Süreci
 
 1. Bu depoyu GitHub üzerinde **Fork** edin.

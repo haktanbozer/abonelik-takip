@@ -117,7 +117,7 @@ Hem dijital platformlarınızı (Netflix, Spotify, ChatGPT vb.), hem ev faturala
 
 ## 🧩 Gereksinimler
 
-* **PHP 7.3 – 8.5** (7.3, 7.4, 8.0, 8.1, 8.3, 8.4 ve 8.5 üzerinde test edilmiştir)
+* **PHP 7.3 – 8.5** (her sürüm otomatik test edilir)
 * PHP eklentileri: `pdo_mysql`, `openssl`, `mbstring`, `fileinfo`
 * MySQL veya MariaDB
 * Apache/LiteSpeed (`.htaccess` için `AllowOverride All`) ya da `nginx.conf.example` kuralları eklenmiş Nginx
@@ -169,6 +169,8 @@ Her sabah saat 09:00'da vadesi yaklaşan faturaları, biten taahhütleri ve dene
   ```bash
   php /home/KULLANICI_ADINIZ/public_html/cron-mail.php >/dev/null 2>&1
   ```
+
+Aylık özeti ayın 1'ini beklemeden denemek için: `php cron-mail.php --ozet`
 
 ### HTTP / Webhook Üzerinden:
 Sunucunuzda crontab CLI desteği yoksa, harici bir cron servisi (cron-job.org vb.) ile tetikleyebilirsiniz:
@@ -229,6 +231,7 @@ abonelik-takip/
 ├── ajax.php                # Güvenli merkezi AJAX işleyicisi
 ├── belge-indir.php         # Path-traversal ve yetki kontrollü belge indirme
 ├── excel-export.php        # Abonelik listesini Excel formatında dışa aktarma
+├── tests/                  # Uçtan uca testler (canlı sunucuya yüklemeyin)
 ├── tailwind.config.js      # Tailwind CSS yapılandırması
 ├── sw.js                   # PWA Service Worker
 ├── manifest.json           # PWA Web Uygulama Manifesti

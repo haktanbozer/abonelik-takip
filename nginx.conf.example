@@ -6,5 +6,6 @@ location ~ /\.(?!well-known) { deny all; return 404; }
 location ^~ /logs/ { return 404; }
 location ^~ /sessions/ { return 404; }
 location ^~ /uploads/documents/ { return 404; }
+location ^~ /tests/ { return 404; }
 location ~* \.(env|sql|log|md|ini|bat|sh|lock|bak|example)$ { return 404; }
 location ~ ^/(LICENSE|tailwind\.config\.js|migrations\.php|guvenlik\.php)$ { return 404; }

@@ -142,6 +142,8 @@ function aylikOzetHtml($userId, $userName, $aylikButce, $appUrl) {
 }
 
 $toplamGonderilen = 0;
+// php cron-mail.php --ozet: günü beklemeden özeti gönderir (bu ay gönderilmemiş üyelere)
+$ozetIstendi = PHP_SAPI === 'cli' && in_array('--ozet', $argv ?? [], true);
 $todayDate = date('Y-m-d');
 
 // Tüm Kullanıcıları ve Bildirim Ayarlarını Çek
@@ -189,7 +191,7 @@ foreach ($users as $user) {
     $bekleyenLoglar = [];
 
     // Aylık özet: ayın 1'inde; cron o gün çalışmadıysa ayın 3'üne kadar telafi edilir
-    if (!empty($user['monthly_summary_enabled']) && (int)date('j') <= 3) {
+    if (!empty($user['monthly_summary_enabled']) && ((int)date('j') <= 3 || $ozetIstendi)) {
         try {
             $stmtOzet = $pdo->prepare("SELECT 1 FROM notification_logs WHERE user_id = ? AND notification_type = 'monthly_summary' AND status = 'sent' AND sent_at >= ?");
             $stmtOzet->execute([$userId, date('Y-m-01')]);
