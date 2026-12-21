@@ -69,388 +69,156 @@ function dovizKucukRozetlerHtml($totals) {
 
 // 1. İstatistikleri Çek
 try {
+    $sahip = 'COALESCE(s.payer_user_id, s.user_id)';
+    // Yönetici listelerde herkesin, üye yalnızca kendi sorumlu olduğu kayıtları görür
+    $gorunurSql = $isAdmin ? '' : " AND {$sahip} = ? ";
+    $gorunurParam = $isAdmin ? [] : [$userId];
+
+    /** Para birimi bazında aylık brüt, cashback, ortak gelir ve net toplamlar */
+    $aylikToplamlar = function ($sahipSql, array $param) use ($pdo, $locSql) {
+        $stmt = $pdo->prepare("
+            SELECT s.currency,
+                   COALESCE(SUM(" . aylikTutarSql() . "), 0) as gross_monthly,
+                   COALESCE(SUM(" . aylikTutarSql('s.cashback_amount', 's.cashback_amount') . "), 0) as cashback_monthly,
+                   COALESCE(SUM(sh.toplam), 0) as shares_monthly
+            FROM subscriptions s
+            LEFT JOIN categories c ON s.category_id = c.id
+            LEFT JOIN subscription_insurance_details ins ON s.id = ins.subscription_id
+            LEFT JOIN (
+                SELECT subscription_id, SUM(share_amount) as toplam
+                FROM subscription_shares WHERE is_paid = 1 GROUP BY subscription_id
+            ) sh ON sh.subscription_id = s.id
+            WHERE s.status = 'active' {$sahipSql} {$locSql}
+            GROUP BY s.currency
+            ORDER BY FIELD(s.currency, 'TRY', 'USD', 'EUR', 'GBP'), s.currency ASC
+        ");
+        $stmt->execute($param);
+        $t = ['brut' => [], 'net' => [], 'tasarruf' => [], 'cashback' => [], 'ortak' => []];
+        foreach ($stmt->fetchAll() as $r) {
+            $curr = $r['currency'];
+            $gross = (float)$r['gross_monthly'];
+            $cashback = (float)$r['cashback_monthly'];
+            $shares = (float)$r['shares_monthly'];
+            $t['brut'][$curr] = $gross;
+            $t['net'][$curr] = max(0, $gross - $cashback - $shares);
+            $t['tasarruf'][$curr] = $cashback + $shares;
+            $t['cashback'][$curr] = $cashback;
+            $t['ortak'][$curr] = $shares;
+        }
+        return $t;
+    };
+
+    $benim = $aylikToplamlar(" AND {$sahip} = ? ", [$userId]);
+    $genel = $isAdmin ? $aylikToplamlar('', []) : $benim;
+
+    $myTotalsByCurrency = $benim['brut'];
+    $myNetTotalsByCurrency = $benim['net'];
+    $mySavingsByCurrency = $benim['tasarruf'];
+    $myCashbackByCurrency = $benim['cashback'];
+    $mySharesByCurrency = $benim['ortak'];
+    $monthlyTotalsByCurrency = $genel['brut'];
+    $netMonthlyTotalsByCurrency = $genel['net'];
+    $monthlySavingsByCurrency = $genel['tasarruf'];
+    $monthlyCashbackByCurrency = $genel['cashback'];
+    $monthlySharesByCurrency = $genel['ortak'];
+
+    $stmtCount = $pdo->prepare("SELECT COUNT(*) as toplam, COALESCE(SUM({$sahip} = ?), 0) as benim FROM subscriptions s WHERE s.status = 'active' {$locSql}");
+    $stmtCount->execute([$userId]);
+    $sayilar = $stmtCount->fetch();
+    $myCount = (int)$sayilar['benim'];
+    $totalActive = $isAdmin ? (int)$sayilar['toplam'] : $myCount;
+
+    // Kişisel Bütçe Dağılım Raporu (Sadece Yönetici Görür)
+    $personalBudgets = [];
     if ($isAdmin) {
-        // ADMIN: Hane / Ekip Genel Toplamı (Brüt, Cashback, Ortak Gelir ve Net Gider)
-        $stmtCurrencies = $pdo->prepare("
-            SELECT 
-                s.currency,
-                COALESCE(SUM(CASE
-                                  WHEN c.type = 'insurance' AND ins.payment_type = 'installment' AND COALESCE(ins.installment_amount, 0) > 0 THEN ins.installment_amount
-                                  WHEN s.billing_cycle = 'monthly' THEN s.price 
-                                  WHEN s.billing_cycle = 'annual' THEN s.price / 12 
-                                  WHEN s.billing_cycle = 'quarterly' THEN s.price / 3 
-                                  WHEN s.billing_cycle = 'semi_annual' THEN s.price / 6 
-                                  WHEN s.billing_cycle = 'one_time' THEN 0 
-                                  ELSE s.price END), 0) as gross_monthly,
-                COALESCE(SUM(CASE
-                                  WHEN c.type = 'insurance' AND ins.payment_type = 'installment' AND COALESCE(ins.installment_amount, 0) > 0 THEN s.cashback_amount
-                                  WHEN s.billing_cycle = 'monthly' THEN s.cashback_amount 
-                                  WHEN s.billing_cycle = 'annual' THEN s.cashback_amount / 12 
-                                  WHEN s.billing_cycle = 'quarterly' THEN s.cashback_amount / 3 
-                                  WHEN s.billing_cycle = 'semi_annual' THEN s.cashback_amount / 6 
-                                  WHEN s.billing_cycle = 'one_time' THEN 0 
-                                  ELSE s.cashback_amount END), 0) as cashback_monthly,
-                COALESCE(SUM((SELECT COALESCE(SUM(sh.share_amount), 0) FROM subscription_shares sh WHERE sh.subscription_id = s.id AND sh.is_paid = 1)), 0) as shares_monthly
-            FROM subscriptions s
-            LEFT JOIN categories c ON s.category_id = c.id
-            LEFT JOIN subscription_insurance_details ins ON s.id = ins.subscription_id
-            WHERE s.status = 'active' {$locSql}
-            GROUP BY s.currency
-            ORDER BY FIELD(s.currency, 'TRY', 'USD', 'EUR', 'GBP'), s.currency ASC
-        ");
-        $stmtCurrencies->execute();
-        $currRows = $stmtCurrencies->fetchAll(PDO::FETCH_ASSOC);
-
-        $monthlyTotalsByCurrency = [];
-        $netMonthlyTotalsByCurrency = [];
-        $monthlySavingsByCurrency = [];
-        $monthlyCashbackByCurrency = [];
-        $monthlySharesByCurrency = [];
-
-        foreach ($currRows as $r) {
-            $curr = $r['currency'];
-            $gross = (float)$r['gross_monthly'];
-            $cashback = (float)$r['cashback_monthly'];
-            $shares = (float)$r['shares_monthly'];
-            $net = max(0, $gross - $cashback - $shares);
-            $savings = $cashback + $shares;
-
-            $monthlyTotalsByCurrency[$curr] = $gross;
-            $netMonthlyTotalsByCurrency[$curr] = $net;
-            $monthlySavingsByCurrency[$curr] = $savings;
-            $monthlyCashbackByCurrency[$curr] = $cashback;
-            $monthlySharesByCurrency[$curr] = $shares;
-        }
-
-        $stmtCount = $pdo->prepare("SELECT COUNT(*) FROM subscriptions s WHERE s.status = 'active' {$locSql}");
-        $stmtCount->execute();
-        $totalActive = (int)$stmtCount->fetchColumn();
-
-        // Admin'in Kendi Bütçesi (Brüt, Cashback, Ortak Gelir ve Net Gider)
-        $stmtMyCurrencies = $pdo->prepare("
-            SELECT 
-                s.currency,
-                COALESCE(SUM(CASE 
-                    WHEN c.type = 'insurance' AND ins.payment_type = 'installment' AND COALESCE(ins.installment_amount, 0) > 0 THEN ins.installment_amount
-                    WHEN s.billing_cycle = 'monthly' THEN s.price 
-                    WHEN s.billing_cycle = 'annual' THEN s.price / 12 
-                    WHEN s.billing_cycle = 'quarterly' THEN s.price / 3 
-                    WHEN s.billing_cycle = 'semi_annual' THEN s.price / 6 
-                    WHEN s.billing_cycle = 'one_time' THEN 0 
-                    ELSE s.price END), 0) as gross_monthly,
-                COALESCE(SUM(CASE 
-                    WHEN c.type = 'insurance' AND ins.payment_type = 'installment' AND COALESCE(ins.installment_amount, 0) > 0 THEN s.cashback_amount
-                    WHEN s.billing_cycle = 'monthly' THEN s.cashback_amount 
-                    WHEN s.billing_cycle = 'annual' THEN s.cashback_amount / 12 
-                    WHEN s.billing_cycle = 'quarterly' THEN s.cashback_amount / 3 
-                    WHEN s.billing_cycle = 'semi_annual' THEN s.cashback_amount / 6 
-                    WHEN s.billing_cycle = 'one_time' THEN 0 
-                    ELSE s.cashback_amount END), 0) as cashback_monthly,
-                COALESCE(SUM((SELECT COALESCE(SUM(sh.share_amount), 0) FROM subscription_shares sh WHERE sh.subscription_id = s.id AND sh.is_paid = 1)), 0) as shares_monthly
-            FROM subscriptions s
-            LEFT JOIN categories c ON s.category_id = c.id
-            LEFT JOIN subscription_insurance_details ins ON s.id = ins.subscription_id
-            WHERE COALESCE(s.payer_user_id, s.user_id) = ? AND s.status = 'active' {$locSql}
-            GROUP BY s.currency
-            ORDER BY FIELD(s.currency, 'TRY', 'USD', 'EUR', 'GBP'), s.currency ASC
-        ");
-        $stmtMyCurrencies->execute([$userId]);
-        $myCurrRows = $stmtMyCurrencies->fetchAll(PDO::FETCH_ASSOC);
-
-        $myTotalsByCurrency = [];
-        $myNetTotalsByCurrency = [];
-        $mySavingsByCurrency = [];
-        $myCashbackByCurrency = [];
-        $mySharesByCurrency = [];
-
-        foreach ($myCurrRows as $r) {
-            $curr = $r['currency'];
-            $gross = (float)$r['gross_monthly'];
-            $cashback = (float)$r['cashback_monthly'];
-            $shares = (float)$r['shares_monthly'];
-            $net = max(0, $gross - $cashback - $shares);
-            $savings = $cashback + $shares;
-
-            $myTotalsByCurrency[$curr] = $gross;
-            $myNetTotalsByCurrency[$curr] = $net;
-            $mySavingsByCurrency[$curr] = $savings;
-            $myCashbackByCurrency[$curr] = $cashback;
-            $mySharesByCurrency[$curr] = $shares;
-        }
-
-        $stmtMyCount = $pdo->prepare("SELECT COUNT(*) FROM subscriptions s WHERE COALESCE(s.payer_user_id, s.user_id) = ? AND s.status = 'active' {$locSql}");
-        $stmtMyCount->execute([$userId]);
-        $myCount = (int)$stmtMyCount->fetchColumn();
-
-        // Kişisel Bütçe Dağılım Raporu (Sadece Yönetici Görür)
-        $stmtBudgets = $pdo->prepare("
-            SELECT 
-                u.id as user_id, 
-                u.username, 
-                u.full_name, 
-                u.role,
-                COALESCE(u.monthly_budget, 0) as monthly_budget,
-                COUNT(s.id) as sub_count,
-                COALESCE(SUM(CASE 
-                    WHEN c.type = 'insurance' AND ins.payment_type = 'installment' AND COALESCE(ins.installment_amount, 0) > 0 THEN ins.installment_amount
-                    WHEN s.billing_cycle = 'monthly' THEN s.price 
-                    WHEN s.billing_cycle = 'annual' THEN s.price / 12 
-                    WHEN s.billing_cycle = 'quarterly' THEN s.price / 3 
-                    WHEN s.billing_cycle = 'semi_annual' THEN s.price / 6 
-                    WHEN s.billing_cycle = 'one_time' THEN 0 
-                    ELSE s.price END), 0) as user_monthly
+        $personalBudgets = $pdo->query("
+            SELECT u.id as user_id, u.username, u.full_name, u.role,
+                   COALESCE(u.monthly_budget, 0) as monthly_budget,
+                   COUNT(s.id) as sub_count,
+                   COALESCE(SUM(" . aylikTutarSql() . "), 0) as user_monthly
             FROM users u
-            LEFT JOIN subscriptions s ON (COALESCE(s.payer_user_id, s.user_id) = u.id AND s.status = 'active' {$locSql})
+            LEFT JOIN subscriptions s ON ({$sahip} = u.id AND s.status = 'active' {$locSql})
             LEFT JOIN categories c ON s.category_id = c.id
             LEFT JOIN subscription_insurance_details ins ON s.id = ins.subscription_id
             WHERE u.status = 'active'
             GROUP BY u.id
             ORDER BY user_monthly DESC, u.full_name ASC
-        ");
-        $stmtBudgets->execute();
-        $personalBudgets = $stmtBudgets->fetchAll();
-
-        // Yaklaşan Ödemeler (Tümü - 10 Gün)
-        $stmtUpcoming = $pdo->prepare("
-            SELECT s.*, c.name as category_name, c.icon as category_icon, c.color as category_color, c.type as category_type,
-                   pm.title as payment_method_title,
-                   u_payer.full_name as payer_name, u_payer.username as payer_username,
-                   ins.payment_type as ins_payment_type, ins.installment_count as ins_installment_count, ins.installment_amount as ins_installment_amount
-            FROM subscriptions s
-            LEFT JOIN categories c ON s.category_id = c.id
-            LEFT JOIN payment_methods pm ON s.payment_method_id = pm.id
-            LEFT JOIN users u_payer ON COALESCE(s.payer_user_id, s.user_id) = u_payer.id
-            LEFT JOIN subscription_insurance_details ins ON s.id = ins.subscription_id
-            WHERE s.status = 'active' {$locSql}
-              AND s.next_payment_date IS NOT NULL 
-              AND s.next_payment_date BETWEEN CURRENT_DATE AND DATE_ADD(CURRENT_DATE, INTERVAL 10 DAY)
-            ORDER BY s.next_payment_date ASC
-        ");
-        $stmtUpcoming->execute();
-        $upcomingPayments = $stmtUpcoming->fetchAll();
-
-        // Taahhüt Bitişleri (Yaklaşanlar ve Süresi Dolanlar)
-        $stmtCommitments = $pdo->prepare("
-            SELECT s.id, s.title, s.price, s.currency, t.operator_name, t.commitment_end, t.post_commitment_price, t.speed_or_quota,
-                   u_payer.full_name as payer_name, u_payer.username as payer_username,
-                   DATEDIFF(t.commitment_end, CURRENT_DATE) as gun_farki
-            FROM subscriptions s
-            JOIN subscription_telecom_details t ON s.id = t.subscription_id
-            LEFT JOIN users u_payer ON COALESCE(s.payer_user_id, s.user_id) = u_payer.id
-            WHERE s.status = 'active' {$locSql}
-              AND t.commitment_end IS NOT NULL
-              AND t.commitment_end <= DATE_ADD(CURRENT_DATE, INTERVAL 45 DAY)
-            ORDER BY t.commitment_end ASC
-        ");
-        $stmtCommitments->execute();
-        $upcomingCommitments = $stmtCommitments->fetchAll();
-
-        // Deneme Sürümleri (Yaklaşanlar ve Süresi Dolanlar)
-        $stmtTrials = $pdo->prepare("
-            SELECT s.id, s.title, s.price, s.currency, s.trial_end_date, s.is_trial,
-                   u_payer.full_name as payer_name, u_payer.username as payer_username,
-                   DATEDIFF(s.trial_end_date, CURRENT_DATE) as gun_farki
-            FROM subscriptions s
-            LEFT JOIN users u_payer ON COALESCE(s.payer_user_id, s.user_id) = u_payer.id
-            WHERE s.status = 'active' AND s.is_trial = 1 {$locSql}
-              AND s.trial_end_date IS NOT NULL
-              AND s.trial_end_date <= DATE_ADD(CURRENT_DATE, INTERVAL 7 DAY)
-            ORDER BY s.trial_end_date ASC
-        ");
-        $stmtTrials->execute();
-        $upcomingTrials = $stmtTrials->fetchAll();
-
-        // Yaklaşan Sigorta / Poliçe Yenilemeleri (Tümü - 45 Gün)
-        $stmtInsurances = $pdo->prepare("
-            SELECT s.id, s.title, s.price, s.currency, ins.company_name, ins.policy_no, ins.policy_end_date, ins.insurance_type,
-                   u_payer.full_name as payer_name, u_payer.username as payer_username
-            FROM subscriptions s
-            JOIN subscription_insurance_details ins ON s.id = ins.subscription_id
-            LEFT JOIN users u_payer ON COALESCE(s.payer_user_id, s.user_id) = u_payer.id
-            WHERE s.status = 'active' {$locSql}
-              AND ins.policy_end_date IS NOT NULL
-              AND ins.policy_end_date BETWEEN CURRENT_DATE AND DATE_ADD(CURRENT_DATE, INTERVAL 45 DAY)
-            ORDER BY ins.policy_end_date ASC
-        ");
-        $stmtInsurances->execute();
-        $upcomingInsurances = $stmtInsurances->fetchAll();
-
-        // Kategori Dağılımı (Tümü)
-        $stmtCatStats = $pdo->prepare("
-            SELECT c.name, c.color, c.type, COUNT(s.id) as count,
-                   SUM(CASE 
-                        WHEN c.type = 'insurance' AND ins.payment_type = 'installment' AND COALESCE(ins.installment_amount, 0) > 0 THEN ins.installment_amount
-                        WHEN s.billing_cycle = 'monthly' THEN s.price 
-                        WHEN s.billing_cycle = 'annual' THEN s.price / 12 
-                        WHEN s.billing_cycle = 'quarterly' THEN s.price / 3 
-                        WHEN s.billing_cycle = 'semi_annual' THEN s.price / 6 
-                        WHEN s.billing_cycle = 'one_time' THEN 0 
-                        ELSE s.price END) as total_price
-            FROM subscriptions s
-            JOIN categories c ON s.category_id = c.id
-            LEFT JOIN subscription_insurance_details ins ON s.id = ins.subscription_id
-            WHERE s.status = 'active' {$locSql}
-            GROUP BY c.id
-            ORDER BY total_price DESC
-        ");
-        $stmtCatStats->execute();
-        $categoryStats = $stmtCatStats->fetchAll();
-
-    } else {
-        // REGULAR USER: Yalnızca Kendi Bütçesi ve Sorumlu Olduğu Ödemeler (Döviz Kırılımlı)
-        $stmtMyCurrencies = $pdo->prepare("
-            SELECT 
-                s.currency,
-                COALESCE(SUM(CASE 
-                    WHEN c.type = 'insurance' AND ins.payment_type = 'installment' AND COALESCE(ins.installment_amount, 0) > 0 THEN ins.installment_amount
-                    WHEN s.billing_cycle = 'monthly' THEN s.price 
-                    WHEN s.billing_cycle = 'annual' THEN s.price / 12 
-                    WHEN s.billing_cycle = 'quarterly' THEN s.price / 3 
-                    WHEN s.billing_cycle = 'semi_annual' THEN s.price / 6 
-                    WHEN s.billing_cycle = 'one_time' THEN 0 
-                    ELSE s.price END), 0) as gross_monthly,
-                COALESCE(SUM(CASE 
-                    WHEN c.type = 'insurance' AND ins.payment_type = 'installment' AND COALESCE(ins.installment_amount, 0) > 0 THEN s.cashback_amount
-                    WHEN s.billing_cycle = 'monthly' THEN s.cashback_amount 
-                    WHEN s.billing_cycle = 'annual' THEN s.cashback_amount / 12 
-                    WHEN s.billing_cycle = 'quarterly' THEN s.cashback_amount / 3 
-                    WHEN s.billing_cycle = 'semi_annual' THEN s.cashback_amount / 6 
-                    WHEN s.billing_cycle = 'one_time' THEN 0 
-                    ELSE s.cashback_amount END), 0) as cashback_monthly,
-                COALESCE(SUM((SELECT COALESCE(SUM(sh.share_amount), 0) FROM subscription_shares sh WHERE sh.subscription_id = s.id AND sh.is_paid = 1)), 0) as shares_monthly
-            FROM subscriptions s
-            LEFT JOIN categories c ON s.category_id = c.id
-            LEFT JOIN subscription_insurance_details ins ON s.id = ins.subscription_id
-            WHERE COALESCE(s.payer_user_id, s.user_id) = ? AND s.status = 'active' {$locSql}
-            GROUP BY s.currency
-            ORDER BY FIELD(s.currency, 'TRY', 'USD', 'EUR', 'GBP'), s.currency ASC
-        ");
-        $stmtMyCurrencies->execute([$userId]);
-        $myCurrRows = $stmtMyCurrencies->fetchAll(PDO::FETCH_ASSOC);
-
-        $myTotalsByCurrency = [];
-        $myNetTotalsByCurrency = [];
-        $mySavingsByCurrency = [];
-        $myCashbackByCurrency = [];
-        $mySharesByCurrency = [];
-
-        foreach ($myCurrRows as $r) {
-            $curr = $r['currency'];
-            $gross = (float)$r['gross_monthly'];
-            $cashback = (float)$r['cashback_monthly'];
-            $shares = (float)$r['shares_monthly'];
-            $net = max(0, $gross - $cashback - $shares);
-            $savings = $cashback + $shares;
-
-            $myTotalsByCurrency[$curr] = $gross;
-            $myNetTotalsByCurrency[$curr] = $net;
-            $mySavingsByCurrency[$curr] = $savings;
-            $myCashbackByCurrency[$curr] = $cashback;
-            $mySharesByCurrency[$curr] = $shares;
-        }
-
-        $monthlyTotalsByCurrency = $myTotalsByCurrency;
-        $netMonthlyTotalsByCurrency = $myNetTotalsByCurrency;
-        $monthlySavingsByCurrency = $mySavingsByCurrency;
-        $monthlyCashbackByCurrency = $myCashbackByCurrency;
-        $monthlySharesByCurrency = $mySharesByCurrency;
-
-        $stmtMyCount = $pdo->prepare("SELECT COUNT(*) FROM subscriptions s WHERE COALESCE(s.payer_user_id, s.user_id) = ? AND s.status = 'active' {$locSql}");
-        $stmtMyCount->execute([$userId]);
-        $myCount = (int)$stmtMyCount->fetchColumn();
-        $totalActive = $myCount;
-        $personalBudgets = [];
-
-        // Yaklaşan Ödemeler (Sadece Kullanıcının Ödemeleri)
-        $stmtUpcoming = $pdo->prepare("
-            SELECT s.*, c.name as category_name, c.icon as category_icon, c.color as category_color, c.type as category_type,
-                   pm.title as payment_method_title,
-                   u_payer.full_name as payer_name, u_payer.username as payer_username,
-                   ins.payment_type as ins_payment_type, ins.installment_count as ins_installment_count, ins.installment_amount as ins_installment_amount
-            FROM subscriptions s
-            LEFT JOIN categories c ON s.category_id = c.id
-            LEFT JOIN payment_methods pm ON s.payment_method_id = pm.id
-            LEFT JOIN users u_payer ON COALESCE(s.payer_user_id, s.user_id) = u_payer.id
-            LEFT JOIN subscription_insurance_details ins ON s.id = ins.subscription_id
-            WHERE s.status = 'active' {$locSql}
-              AND COALESCE(s.payer_user_id, s.user_id) = ?
-              AND s.next_payment_date IS NOT NULL 
-              AND s.next_payment_date BETWEEN CURRENT_DATE AND DATE_ADD(CURRENT_DATE, INTERVAL 10 DAY)
-            ORDER BY s.next_payment_date ASC
-        ");
-        $stmtUpcoming->execute([$userId]);
-        $upcomingPayments = $stmtUpcoming->fetchAll();
-
-        // Taahhüt Bitişleri (Yaklaşanlar ve Süresi Dolanlar)
-        $stmtCommitments = $pdo->prepare("
-            SELECT s.id, s.title, s.price, s.currency, t.operator_name, t.commitment_end, t.post_commitment_price, t.speed_or_quota,
-                   u_payer.full_name as payer_name, u_payer.username as payer_username,
-                   DATEDIFF(t.commitment_end, CURRENT_DATE) as gun_farki
-            FROM subscriptions s
-            JOIN subscription_telecom_details t ON s.id = t.subscription_id
-            LEFT JOIN users u_payer ON COALESCE(s.payer_user_id, s.user_id) = u_payer.id
-            WHERE s.status = 'active' {$locSql}
-              AND COALESCE(s.payer_user_id, s.user_id) = ?
-              AND t.commitment_end IS NOT NULL
-              AND t.commitment_end <= DATE_ADD(CURRENT_DATE, INTERVAL 45 DAY)
-            ORDER BY t.commitment_end ASC
-        ");
-        $stmtCommitments->execute([$userId]);
-        $upcomingCommitments = $stmtCommitments->fetchAll();
-
-        // Deneme Sürümleri (Yaklaşanlar ve Süresi Dolanlar)
-        $stmtTrials = $pdo->prepare("
-            SELECT s.id, s.title, s.price, s.currency, s.trial_end_date, s.is_trial,
-                   u_payer.full_name as payer_name, u_payer.username as payer_username,
-                   DATEDIFF(s.trial_end_date, CURRENT_DATE) as gun_farki
-            FROM subscriptions s
-            LEFT JOIN users u_payer ON COALESCE(s.payer_user_id, s.user_id) = u_payer.id
-            WHERE s.status = 'active' AND s.is_trial = 1 {$locSql}
-              AND COALESCE(s.payer_user_id, s.user_id) = ?
-              AND s.trial_end_date IS NOT NULL
-              AND s.trial_end_date <= DATE_ADD(CURRENT_DATE, INTERVAL 7 DAY)
-            ORDER BY s.trial_end_date ASC
-        ");
-        $stmtTrials->execute([$userId]);
-        $upcomingTrials = $stmtTrials->fetchAll();
-
-        // Yaklaşan Sigorta / Poliçe Yenilemeleri (Sadece Kullanıcının - 45 Gün)
-        $stmtInsurances = $pdo->prepare("
-            SELECT s.id, s.title, s.price, s.currency, ins.company_name, ins.policy_no, ins.policy_end_date, ins.insurance_type,
-                   u_payer.full_name as payer_name, u_payer.username as payer_username
-            FROM subscriptions s
-            JOIN subscription_insurance_details ins ON s.id = ins.subscription_id
-            LEFT JOIN users u_payer ON COALESCE(s.payer_user_id, s.user_id) = u_payer.id
-            WHERE s.status = 'active' {$locSql}
-              AND COALESCE(s.payer_user_id, s.user_id) = ?
-              AND ins.policy_end_date IS NOT NULL
-              AND ins.policy_end_date BETWEEN CURRENT_DATE AND DATE_ADD(CURRENT_DATE, INTERVAL 45 DAY)
-            ORDER BY ins.policy_end_date ASC
-        ");
-        $stmtInsurances->execute([$userId]);
-        $upcomingInsurances = $stmtInsurances->fetchAll();
-
-        // Kategori Dağılımı (Sadece Kullanıcının)
-        $stmtCatStats = $pdo->prepare("
-            SELECT c.name, c.color, c.type, COUNT(s.id) as count,
-                   SUM(CASE 
-                        WHEN c.type = 'insurance' AND ins.payment_type = 'installment' AND COALESCE(ins.installment_amount, 0) > 0 THEN ins.installment_amount
-                        WHEN s.billing_cycle = 'monthly' THEN s.price 
-                        WHEN s.billing_cycle = 'annual' THEN s.price / 12 
-                        WHEN s.billing_cycle = 'quarterly' THEN s.price / 3 
-                        WHEN s.billing_cycle = 'semi_annual' THEN s.price / 6 
-                        WHEN s.billing_cycle = 'one_time' THEN 0 
-                        ELSE s.price END) as total_price
-            FROM subscriptions s
-            JOIN categories c ON s.category_id = c.id
-            LEFT JOIN subscription_insurance_details ins ON s.id = ins.subscription_id
-            WHERE s.status = 'active' AND COALESCE(s.payer_user_id, s.user_id) = ? {$locSql}
-            GROUP BY c.id
-            ORDER BY total_price DESC
-        ");
-        $stmtCatStats->execute([$userId]);
-        $categoryStats = $stmtCatStats->fetchAll();
+        ")->fetchAll();
     }
+
+    // Yaklaşan Ödemeler (10 Gün)
+    $stmtUpcoming = $pdo->prepare("
+        SELECT s.*, c.name as category_name, c.icon as category_icon, c.color as category_color, c.type as category_type,
+               pm.title as payment_method_title,
+               u_payer.full_name as payer_name, u_payer.username as payer_username,
+               ins.payment_type as ins_payment_type, ins.installment_count as ins_installment_count, ins.installment_amount as ins_installment_amount
+        FROM subscriptions s
+        LEFT JOIN categories c ON s.category_id = c.id
+        LEFT JOIN payment_methods pm ON s.payment_method_id = pm.id
+        LEFT JOIN users u_payer ON {$sahip} = u_payer.id
+        LEFT JOIN subscription_insurance_details ins ON s.id = ins.subscription_id
+        WHERE s.status = 'active' {$locSql} {$gorunurSql}
+          AND s.next_payment_date BETWEEN CURRENT_DATE AND DATE_ADD(CURRENT_DATE, INTERVAL 10 DAY)
+        ORDER BY s.next_payment_date ASC
+    ");
+    $stmtUpcoming->execute($gorunurParam);
+    $upcomingPayments = $stmtUpcoming->fetchAll();
+
+    // Taahhüt Bitişleri (Yaklaşanlar ve Süresi Dolanlar)
+    $stmtCommitments = $pdo->prepare("
+        SELECT s.id, s.title, s.price, s.currency, t.operator_name, t.commitment_end, t.post_commitment_price, t.speed_or_quota,
+               u_payer.full_name as payer_name, u_payer.username as payer_username,
+               DATEDIFF(t.commitment_end, CURRENT_DATE) as gun_farki
+        FROM subscriptions s
+        JOIN subscription_telecom_details t ON s.id = t.subscription_id
+        LEFT JOIN users u_payer ON {$sahip} = u_payer.id
+        WHERE s.status = 'active' {$locSql} {$gorunurSql}
+          AND t.commitment_end <= DATE_ADD(CURRENT_DATE, INTERVAL 45 DAY)
+        ORDER BY t.commitment_end ASC
+    ");
+    $stmtCommitments->execute($gorunurParam);
+    $upcomingCommitments = $stmtCommitments->fetchAll();
+
+    // Deneme Sürümleri (Yaklaşanlar ve Süresi Dolanlar)
+    $stmtTrials = $pdo->prepare("
+        SELECT s.id, s.title, s.price, s.currency, s.trial_end_date, s.is_trial,
+               u_payer.full_name as payer_name, u_payer.username as payer_username,
+               DATEDIFF(s.trial_end_date, CURRENT_DATE) as gun_farki
+        FROM subscriptions s
+        LEFT JOIN users u_payer ON {$sahip} = u_payer.id
+        WHERE s.status = 'active' AND s.is_trial = 1 {$locSql} {$gorunurSql}
+          AND s.trial_end_date <= DATE_ADD(CURRENT_DATE, INTERVAL 7 DAY)
+        ORDER BY s.trial_end_date ASC
+    ");
+    $stmtTrials->execute($gorunurParam);
+    $upcomingTrials = $stmtTrials->fetchAll();
+
+    // Yaklaşan Sigorta / Poliçe Yenilemeleri (45 Gün)
+    $stmtInsurances = $pdo->prepare("
+        SELECT s.id, s.title, s.price, s.currency, ins.company_name, ins.policy_no, ins.policy_end_date, ins.insurance_type,
+               u_payer.full_name as payer_name, u_payer.username as payer_username
+        FROM subscriptions s
+        JOIN subscription_insurance_details ins ON s.id = ins.subscription_id
+        LEFT JOIN users u_payer ON {$sahip} = u_payer.id
+        WHERE s.status = 'active' {$locSql} {$gorunurSql}
+          AND ins.policy_end_date BETWEEN CURRENT_DATE AND DATE_ADD(CURRENT_DATE, INTERVAL 45 DAY)
+        ORDER BY ins.policy_end_date ASC
+    ");
+    $stmtInsurances->execute($gorunurParam);
+    $upcomingInsurances = $stmtInsurances->fetchAll();
+
+    // Kategori Dağılımı
+    $stmtCatStats = $pdo->prepare("
+        SELECT c.name, c.color, c.type, COUNT(s.id) as count, SUM(" . aylikTutarSql() . ") as total_price
+        FROM subscriptions s
+        JOIN categories c ON s.category_id = c.id
+        LEFT JOIN subscription_insurance_details ins ON s.id = ins.subscription_id
+        WHERE s.status = 'active' {$locSql} {$gorunurSql}
+        GROUP BY c.id
+        ORDER BY total_price DESC
+    ");
+    $stmtCatStats->execute($gorunurParam);
+    $categoryStats = $stmtCatStats->fetchAll();
 
     // Yaklaşan Ödemelerin Döviz Bazlı Toplamı
     $upcomingTotalsByCurrency = [];
@@ -669,7 +437,7 @@ if ($budgetPercent > 100) {
                 </div>
 
                 <div class="flex items-center gap-2 self-start sm:self-auto">
-                    <button type="button" onclick="toggleBudgetEdit()" class="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 rounded-xl text-xs font-bold transition flex items-center gap-1.5 border border-slate-200 dark:border-slate-700">
+                    <button type="button" <?= jsIslem('toggleBudgetEdit') ?> class="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 rounded-xl text-xs font-bold transition flex items-center gap-1.5 border border-slate-200 dark:border-slate-700">
                         <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"></path></svg>
                         <span>Limiti Düzenle</span>
                     </button>
@@ -681,7 +449,7 @@ if ($budgetPercent > 100) {
 
             <!-- Hızlı Bütçe Güncelleme Çekmecesi / Formu (Varsayılan gizli) -->
             <div id="budget-edit-box" class="hidden mb-4 p-4 bg-white/90 dark:bg-slate-950/80 border border-slate-200 dark:border-slate-800 rounded-2xl backdrop-blur-sm">
-                <form id="form-update-budget" onsubmit="saveBudgetAjax(event)" class="flex flex-col sm:flex-row items-center gap-2.5">
+                <form id="form-update-budget" data-butce-formu class="flex flex-col sm:flex-row items-center gap-2.5">
                     <input type="hidden" name="csrf_token" value="<?= $_SESSION['csrf_token'] ?? '' ?>">
                     <div class="relative w-full sm:w-64">
                         <input type="number" step="0.01" min="0" name="monthly_budget" id="input_monthly_budget" value="<?= htmlspecialchars((string)$userMonthlyBudget) ?>" placeholder="Örn: 3500.00" required
@@ -692,7 +460,7 @@ if ($budgetPercent > 100) {
                         <button type="submit" id="btn-save-budget" class="flex-1 sm:flex-initial px-4 py-2.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold transition shadow-sm">
                             Kaydet
                         </button>
-                        <button type="button" onclick="toggleBudgetEdit()" class="px-3 py-2.5 bg-slate-200 dark:bg-slate-800 hover:bg-slate-300 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 rounded-xl text-xs font-bold transition">
+                        <button type="button" <?= jsIslem('toggleBudgetEdit') ?> class="px-3 py-2.5 bg-slate-200 dark:bg-slate-800 hover:bg-slate-300 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 rounded-xl text-xs font-bold transition">
                             Vazgeç
                         </button>
                     </div>
@@ -757,7 +525,7 @@ if ($budgetPercent > 100) {
                     </div>
                 </div>
 
-                <form id="form-first-budget" onsubmit="saveBudgetAjax(event)" class="flex items-center gap-2 shrink-0">
+                <form id="form-first-budget" data-butce-formu class="flex items-center gap-2 shrink-0">
                     <input type="hidden" name="csrf_token" value="<?= $_SESSION['csrf_token'] ?? '' ?>">
                     <div class="relative w-44 sm:w-48">
                         <input type="number" step="0.01" min="1" name="monthly_budget" placeholder="Örn: 3500" required
@@ -870,7 +638,7 @@ if ($budgetPercent > 100) {
 
                 <div class="flex items-center justify-end gap-2 mt-3 pt-2.5 border-t border-slate-100 dark:border-slate-800">
                     <?php if (!empty($item['can_cancel_direct'])): ?>
-                        <button type="button" onclick="abonelikIptalEt(<?= $item['id'] ?>, '<?= htmlspecialchars(addslashes($item['title'])) ?>')" class="px-3 py-1.5 bg-rose-50 dark:bg-rose-500/10 hover:bg-rose-100 dark:hover:bg-rose-500/20 text-rose-600 dark:text-rose-400 border border-rose-200 dark:border-rose-500/20 rounded-xl text-xs font-bold transition">
+                        <button type="button" <?= jsIslem('abonelikIptalEt', [(int)$item['id'], $item['title']]) ?> class="px-3 py-1.5 bg-rose-50 dark:bg-rose-500/10 hover:bg-rose-100 dark:hover:bg-rose-500/20 text-rose-600 dark:text-rose-400 border border-rose-200 dark:border-rose-500/20 rounded-xl text-xs font-bold transition">
                             İptal Et
                         </button>
                     <?php endif; ?>
@@ -935,7 +703,7 @@ if ($budgetPercent > 100) {
                     </div>
                 </div>
                 <div class="flex items-center gap-2 ml-auto sm:ml-0">
-                    <button type="button" onclick="normalAboneligeCevir(<?= $trial['id'] ?>, '<?= htmlspecialchars(addslashes($trial['title'])) ?>')" class="px-3.5 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold transition whitespace-nowrap shadow-sm">
+                    <button type="button" <?= jsIslem('normalAboneligeCevir', [(int)$trial['id'], $trial['title']]) ?> class="px-3.5 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold transition whitespace-nowrap shadow-sm">
                         ✓ Normal Aboneliğe Çevir
                     </button>
                     <a href="abonelik-detay.php?id=<?= $trial['id'] ?>" class="px-3 py-1.5 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 rounded-xl text-xs font-semibold transition whitespace-nowrap">
@@ -991,7 +759,7 @@ if ($budgetPercent > 100) {
                 </div>
                 <div class="flex items-center gap-2 ml-auto sm:ml-0">
                     <?php if (!empty($comm['post_commitment_price']) && (float)$comm['post_commitment_price'] > (float)$comm['price']): ?>
-                        <button type="button" onclick="tarifeyeUyarla(<?= $comm['id'] ?>, '<?= htmlspecialchars(addslashes($comm['title'])) ?>', '<?= paraFormat($comm['post_commitment_price'], $comm['currency']) ?>')" class="px-3.5 py-1.5 bg-rose-600 hover:bg-rose-700 text-white rounded-xl text-xs font-bold transition whitespace-nowrap shadow-sm">
+                        <button type="button" <?= jsIslem('tarifeyeUyarla', [(int)$comm['id'], $comm['title'], paraFormat($comm['post_commitment_price'], $comm['currency'])]) ?> class="px-3.5 py-1.5 bg-rose-600 hover:bg-rose-700 text-white rounded-xl text-xs font-bold transition whitespace-nowrap shadow-sm">
                             ⚡ Güncel Tarifeye Uyarla
                         </button>
                     <?php endif; ?>
@@ -1141,7 +909,7 @@ if ($budgetPercent > 100) {
 </div>
 
 <!-- Deneme ve Taahhüt Güncelleme Scriptleri -->
-<script>
+<script nonce="<?= cspNonce() ?>">
 function normalAboneligeCevir(subId, title) {
     if (typeof Swal !== 'undefined') {
         Swal.fire({
@@ -1176,7 +944,7 @@ function postNormalAbonelik(subId) {
         .then(res => {
             if (res.success) {
                 if (typeof Swal !== 'undefined') {
-                    Swal.fire('Başarılı!', res.message, 'success').then(() => location.reload());
+                    Swal.fire({ titleText: 'Başarılı!', text: res.message, icon: 'success' }).then(() => location.reload());
                 } else {
                     alert(res.message);
                     location.reload();
@@ -1222,7 +990,7 @@ function postTarifeyeUyarla(subId) {
         .then(res => {
             if (res.success) {
                 if (typeof Swal !== 'undefined') {
-                    Swal.fire('Güncellendi!', res.message, 'success').then(() => location.reload());
+                    Swal.fire({ titleText: 'Güncellendi!', text: res.message, icon: 'success' }).then(() => location.reload());
                 } else {
                     alert(res.message);
                     location.reload();
@@ -1265,10 +1033,10 @@ function abonelikIptalEt(subId, baslik) {
                                 timer: 1500
                             }).then(() => location.reload());
                         } else {
-                            Swal.fire('Hata', data.message || 'İşlem gerçekleştirilemedi.', 'error');
+                            Swal.fire({ titleText: 'Hata', text: data.message || 'İşlem gerçekleştirilemedi.', icon: 'error' });
                         }
                     })
-                    .catch(() => Swal.fire('Hata', 'Sunucuya bağlanılamadı.', 'error'));
+                    .catch(() => Swal.fire({ titleText: 'Hata', text: 'Sunucuya bağlanılamadı.', icon: 'error' }));
             }
         });
     } else {
@@ -1338,7 +1106,7 @@ function saveBudgetAjax(e) {
             }
         } else {
             if (typeof Swal !== 'undefined') {
-                Swal.fire('Hata', res.message || 'Bütçe kaydedilemedi.', 'error');
+                Swal.fire({ titleText: 'Hata', text: res.message || 'Bütçe kaydedilemedi.', icon: 'error' });
             } else {
                 alert(res.message || 'Bütçe kaydedilemedi.');
             }
@@ -1350,7 +1118,7 @@ function saveBudgetAjax(e) {
     })
     .catch(err => {
         if (typeof Swal !== 'undefined') {
-            Swal.fire('Hata', 'Sunucu bağlantı hatası oluştu.', 'error');
+            Swal.fire({ titleText: 'Hata', text: 'Sunucu bağlantı hatası oluştu.', icon: 'error' });
         } else {
             alert('Sunucu bağlantı hatası oluştu.');
         }

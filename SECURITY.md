@@ -33,8 +33,8 @@ Bildiriminiz en geç 48 saat içinde incelenecek ve gerekli yama yayınlanacakt�
 ## 🔐 Uygulanan Temel Güvenlik Önlemleri
 
 - **SQL Injection Koruması:** Tüm veritabanı etkileşimleri native PDO Prepared Statements (`prepare` + `execute`) ile parametrik çalışır.
-- **XSS Koruması & CSP:** Ekrana basılan tüm kullanıcı girdileri `htmlspecialchars` süzgecinden geçirilir; dinamik kriptografik `nonce` tabanlı Content-Security-Policy başlıkları uygulanır.
-- **Kriptografik Kasa (AES-256-CBC):** Dijital abonelik şifreleri OpenSSL AES-256-CBC ile rastgele Initialization Vector (IV) kullanılarak şifrelenir.
-- **Kaba Kuvvet (Brute-Force) Kalkanı:** Giriş ekranında IP bazlı, Master PIN doğrulamalarında ise kullanıcı bazlı otomatik kilit mekanizması bulunur.
+- **XSS Koruması & CSP:** Ekrana basılan tüm kullanıcı girdileri `htmlspecialchars` süzgecinden geçirilir; her yanıtta yenilenen `nonce` tabanlı Content-Security-Policy başlığı satır içi ve harici betikleri engeller.
+- **Kriptografik Kasa (AES-256-GCM):** Dijital abonelik şifreleri OpenSSL AES-256-GCM ile, her kayıtta rastgele Initialization Vector (IV) kullanılarak şifrelenir; değiştirilmiş veri çözülmez.
+- **Kaba Kuvvet (Brute-Force) Kalkanı:** Giriş ekranında IP ve hesap bazlı, Master PIN doğrulamalarında ise kullanıcı bazlı otomatik kilit mekanizması bulunur.
 - **CSRF Token Koruması:** Tüm HTTP POST formları ve AJAX istekleri oturum bazlı kriptografik token ile doğrulanır.
 - **Path Traversal Önlemi:** Yüklenen ekler web kök dizini erişimine kapalı tutulur; yalnızca `belge-indir.php` üzerinden `realpath` yetki doğrulamasıyla indirilebilir.

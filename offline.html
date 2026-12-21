@@ -27,7 +27,7 @@
         }
         h1 { font-size: 22px; margin-bottom: 12px; color: #38bdf8; }
         p { font-size: 14px; color: #94a3b8; line-height: 1.6; margin-bottom: 24px; }
-        button {
+        .dugme { display: inline-block; text-decoration: none;
             background-color: #0284c7;
             color: white;
             border: none;
@@ -38,14 +38,14 @@
             cursor: pointer;
             transition: background-color 0.2s;
         }
-        button:hover { background-color: #0369a1; }
+        .dugme:hover { background-color: #0369a1; }
     </style>
 </head>
 <body>
     <div class="card">
         <h1>İnternet Bağlantısı Yok</h1>
         <p>Abonelik Takip Sistemine şu anda erişilemiyor. Lütfen internet bağlantınızı kontrol edip tekrar deneyin.</p>
-        <button onclick="window.location.reload()">Yeniden Dene</button>
+        <a class="dugme" href="./index.php">Yeniden Dene</a>
     </div>
 </body>
 </html>

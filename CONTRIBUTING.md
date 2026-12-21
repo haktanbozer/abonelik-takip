@@ -8,12 +8,15 @@ Abonelik ve Fatura Takip Sistemi projesine katkıda bulunmak istediğiniz için 
 
 1. **Zero-Dependency İlkesi:**
    - Projeye Composer, Laravel, React, Vue, npm veya harici ağır kütüphaneler eklenemez.
-   - Tüm geliştirmeler saf PHP 8.x, Native PDO, Tailwind CSS (CDN) ve saf JavaScript (Vanilla JS) ile yapılmalıdır.
+   - Tüm geliştirmeler saf PHP, Native PDO, derlenmiş Tailwind CSS (`dist/style.css`) ve saf JavaScript (Vanilla JS) ile yapılmalıdır.
+   - Kod PHP 7.3 – 8.5 arasında çalışmalıdır: `match`, `?->`, `fn`, tipli özellikler ve adlandırılmış parametreler kullanmayın.
 
 2. **Güvenlik Standartları:**
    - Yeni bir POST formu ekliyorsanız mutlaka `csrfAlaniniEkle()` ve `csrfKontrol()` fonksiyonlarını uygulayın.
    - SQL sorgularında doğrudan değişken birleştirmeyin; daima PDO `prepare()` ve `execute()` kullanın.
    - Kullanıcı çıktılarında `htmlspecialchars(..., ENT_QUOTES, 'UTF-8')` uygulayın.
+   - CSP satır içi olayları engeller: `onclick="..."` yerine `jsIslem()` ve `assets/app.js` kullanın, `<script>` etiketlerine `nonce="<?= cspNonce() ?>"` ekleyin.
+   - SweetAlert2'de kullanıcı verisini `title`/`html` ile değil `titleText`/`text` ile gösterin.
    - Her veri tabanı işleminde `user_id` / `payer_user_id` yetki izolasyonunu (IDOR önlemi) gözetin.
 
 3. **Kod Düzeni:**

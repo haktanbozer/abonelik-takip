@@ -131,9 +131,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $planTier = trim($_POST['plan_tier'] ?? '');
     $price = (float)str_replace(',', '.', $_POST['price'] ?? 0);
     $cashbackAmount = max(0, (float)str_replace(',', '.', $_POST['cashback_amount'] ?? 0));
-    $currency = trim($_POST['currency'] ?? 'TRY');
-    $billingCycle = $_POST['billing_cycle'] ?? 'monthly';
-    $status = $_POST['status'] ?? 'active';
+    $currency = secenekDogrula($_POST['currency'] ?? '', ['TRY', 'USD', 'EUR', 'GBP'], 'TRY');
+    $billingCycle = secenekDogrula($_POST['billing_cycle'] ?? '', ['monthly', 'annual', 'quarterly', 'semi_annual', 'one_time'], 'monthly');
+    $status = secenekDogrula($_POST['status'] ?? '', ['active', 'paused', 'canceled'], 'active');
     $nextPaymentDate = !empty($_POST['next_payment_date']) ? $_POST['next_payment_date'] : null;
     $isTrial = !empty($_POST['is_trial']) ? 1 : 0;
     $trialEndDate = ($isTrial && !empty($_POST['trial_end_date'])) ? $_POST['trial_end_date'] : null;
@@ -141,60 +141,25 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $autoPayType = !empty($_POST['auto_pay_type']) ? $_POST['auto_pay_type'] : null;
     $notes = trim($_POST['notes'] ?? '');
 
-    // Belge / Poliçe / Sözleşme Dosya İşlemleri
+    // Belge / Poliçe / Sözleşme Dosya İşlemleri (eski dosya ancak kayıt güncellendikten sonra silinir)
     $attachmentFile = $sub['attachment_file'];
     $attachmentName = $sub['attachment_name'];
-
-    // Belgeyi Kaldır Talebi
     if (!empty($_POST['remove_document'])) {
-        if (!empty($sub['attachment_file'])) {
-            $oldPath = __DIR__ . '/' . ltrim($sub['attachment_file'], '/\\');
-            if (file_exists($oldPath)) {
-                @unlink($oldPath);
-            }
-        }
         $attachmentFile = null;
         $attachmentName = null;
     }
 
-    // Yeni Belge Yüklendiyse
-    if (isset($_FILES['document']) && $_FILES['document']['error'] === UPLOAD_ERR_OK) {
-        $file = $_FILES['document'];
-        $maxSize = 10 * 1024 * 1024; // 10 MB
-        $allowedExts = ['pdf', 'jpg', 'jpeg', 'png', 'webp'];
-        $allowedMimes = ['application/pdf', 'image/jpeg', 'image/png', 'image/webp'];
-
-        $fileExt = strtolower(pathinfo($file['name'], PATHINFO_EXTENSION));
-        $finfo = finfo_open(FILEINFO_MIME_TYPE);
-        $fileMime = finfo_file($finfo, $file['tmp_name']);
-        finfo_close($finfo);
-
-        if ($file['size'] > $maxSize) {
-            $error = 'Yüklenen poliçe/sözleşme dosyası 10 MB sınırını aşıyor.';
-        } elseif (!in_array($fileExt, $allowedExts) || !in_array($fileMime, $allowedMimes)) {
-            $error = 'Yalnızca PDF, JPG, PNG ve WEBP formatında poliçe veya sözleşme belgeleri yüklenebilir.';
-        } else {
-            $uploadDir = __DIR__ . '/uploads/documents';
-            if (!is_dir($uploadDir)) {
-                @mkdir($uploadDir, 0755, true);
-            }
-            // Eski dosyayı sil
-            if (!empty($sub['attachment_file'])) {
-                $oldPath = __DIR__ . '/' . ltrim($sub['attachment_file'], '/\\');
-                if (file_exists($oldPath)) {
-                    @unlink($oldPath);
-                }
-            }
-            $uniqueName = 'doc_' . time() . '_' . bin2hex(random_bytes(8)) . '.' . $fileExt;
-            $destPath = $uploadDir . '/' . $uniqueName;
-
-            if (move_uploaded_file($file['tmp_name'], $destPath)) {
-                $attachmentFile = 'uploads/documents/' . $uniqueName;
-                $attachmentName = $file['name'];
-            } else {
-                $error = 'Belge sunucuya kaydedilirken bir hata oluştu.';
-            }
+    $yeniBelge = null;
+    if (empty($error) && !empty($title)) {
+        try {
+            $yeniBelge = belgeYukle($_FILES['document'] ?? null);
+        } catch (RuntimeException $e) {
+            $error = $e->getMessage();
         }
+    }
+    if ($yeniBelge) {
+        $attachmentFile = $yeniBelge['file'];
+        $attachmentName = $yeniBelge['name'];
     }
 
     if (empty($title)) {
@@ -284,7 +249,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             // 2. Alt Tabloları Güncelle
             if ($catType === 'digital') {
                 $accUsername = trim($_POST['account_username'] ?? '');
-                $websiteUrl  = trim($_POST['website_url'] ?? '');
+                $websiteUrl  = guvenliUrl($_POST['website_url'] ?? '');
                 $profileCount = (int)($_POST['profile_count'] ?? 1);
                 $newPass = $_POST['account_password'] ?? '';
 
@@ -415,20 +380,26 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
 
             $pdo->commit();
+            if ($sub['attachment_file'] !== $attachmentFile) {
+                belgeSil($sub['attachment_file']);
+            }
             sistemLogla("Abonelik Güncellendi: {$title} (ID: {$id})", 'INFO');
 
             if (!headers_sent()) {
                 header("Location: abonelik-detay.php?id={$id}&msg=updated");
             } else {
-                echo "<script>window.location.href='abonelik-detay.php?id={$id}&msg=updated';</script>";
+                guvenliYonlendir("abonelik-detay.php?id={$id}&msg=updated");
             }
             exit;
         } catch (\Throwable $e) {
             if ($pdo->inTransaction()) {
                 $pdo->rollBack();
             }
+            if ($yeniBelge) {
+                belgeSil($yeniBelge['file']); // kayıt geri alındı, yüklenen dosya ortada kalmasın
+            }
             sistemLogla("Abonelik güncelleme hatası: " . $e->getMessage(), 'ERROR');
-            $error = 'Güncelleme sırasında bir hata oluştu: ' . $e->getMessage();
+            $error = 'Güncelleme sırasında bir hata oluştu. Lütfen bilgileri kontrol edip tekrar deneyin.';
         }
     }
 }
@@ -522,7 +493,7 @@ require_once __DIR__ . '/header.php';
                             <div class="flex items-center justify-between mb-1">
                                 <label class="text-[11px] font-bold text-slate-600 dark:text-slate-400 uppercase tracking-wider">Kredi Kartı Seçin</label>
                                 <div class="flex items-center gap-2">
-                                    <button type="button" onclick="kartListesiniYenile('card')" class="text-[10px] text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white transition flex items-center gap-0.5" title="Listeyi Yenile">
+                                    <button type="button" <?= jsIslem('kartListesiniYenile', ['card']) ?> class="text-[10px] text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white transition flex items-center gap-0.5" title="Listeyi Yenile">
                                         <span>↺ Yenile</span>
                                     </button>
                                     <a href="kredi-kartlari.php?action=new_card" target="_blank" class="text-[11px] font-bold text-blue-600 dark:text-blue-400 hover:underline transition flex items-center gap-0.5">
@@ -534,7 +505,7 @@ require_once __DIR__ . '/header.php';
                                 <option value="">-- Kredi Kartı Seçin --</option>
                                 <?php foreach ($creditCards as $cc): ?>
                                     <option value="<?= $cc['id'] ?>" <?= (($_POST['credit_card_id'] ?? $sub['credit_card_id'] ?? '') == $cc['id']) ? 'selected' : '' ?>>
-                                        💳 <?= htmlspecialchars($cc['bank_name']) ?> - <?= htmlspecialchars($cc['card_name']) ?> (&bull;&bull;&bull;&bull; <?= $cc['card_last_4'] ?: '0000' ?>)
+                                        💳 <?= htmlspecialchars($cc['bank_name']) ?> - <?= htmlspecialchars($cc['card_name']) ?> (&bull;&bull;&bull;&bull; <?= htmlspecialchars($cc['card_last_4'] ?: '0000') ?>)
                                     </option>
                                 <?php endforeach; ?>
                             </select>
@@ -549,7 +520,7 @@ require_once __DIR__ . '/header.php';
                             <div class="flex items-center justify-between mb-1">
                                 <label class="text-[11px] font-bold text-slate-600 dark:text-slate-400 uppercase tracking-wider">Banka Hesabı Seçin</label>
                                 <div class="flex items-center gap-2">
-                                    <button type="button" onclick="kartListesiniYenile('bank')" class="text-[10px] text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white transition flex items-center gap-0.5" title="Listeyi Yenile">
+                                    <button type="button" <?= jsIslem('kartListesiniYenile', ['bank']) ?> class="text-[10px] text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white transition flex items-center gap-0.5" title="Listeyi Yenile">
                                         <span>↺ Yenile</span>
                                     </button>
                                     <a href="kredi-kartlari.php?tab=bank&action=new_bank" target="_blank" class="text-[11px] font-bold text-emerald-600 dark:text-emerald-400 hover:underline transition flex items-center gap-0.5">
@@ -561,7 +532,7 @@ require_once __DIR__ . '/header.php';
                                 <option value="">-- Banka Hesabı Seçin --</option>
                                 <?php foreach ($paymentMethods as $pm): ?>
                                     <option value="<?= $pm['id'] ?>" <?= (($_POST['payment_method_id'] ?? $sub['payment_method_id'] ?? '') == $pm['id']) ? 'selected' : '' ?>>
-                                        🏦 <?= htmlspecialchars($pm['title']) ?> <?= $pm['bank_name'] ? '('.htmlspecialchars($pm['bank_name']).')' : '' ?> <?= $pm['card_last_4'] ? '(&bull;&bull;&bull;&bull; '.$pm['card_last_4'].')' : '' ?>
+                                        🏦 <?= htmlspecialchars($pm['title']) ?> <?= $pm['bank_name'] ? '('.htmlspecialchars($pm['bank_name']).')' : '' ?> <?= $pm['card_last_4'] ? '(&bull;&bull;&bull;&bull; '.htmlspecialchars($pm['card_last_4']).')' : '' ?>
                                     </option>
                                 <?php endforeach; ?>
                             </select>
@@ -845,7 +816,7 @@ require_once __DIR__ . '/header.php';
 
     </form>
 </div>
-<script>
+<script nonce="<?= cspNonce() ?>">
 document.addEventListener('DOMContentLoaded', function() {
     // 1. Otomatik Ödeme Mantığı
     const check = document.getElementById('is_auto_pay_check');
@@ -886,10 +857,10 @@ document.addEventListener('DOMContentLoaded', function() {
     const catSelect = document.getElementById('category_id');
     if (!locSelect || !catSelect) return;
 
-    const allCategories = <?= json_encode($categories, JSON_UNESCAPED_UNICODE) ?>;
-    const allLocations = <?= json_encode($locations, JSON_UNESCAPED_UNICODE) ?>;
+    const allCategories = <?= json_encode($categories, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;
+    const allLocations = <?= json_encode($locations, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;
 
-    const groupTitles = <?= json_encode($groupTitlesMap, JSON_UNESCAPED_UNICODE) ?>;
+    const groupTitles = <?= json_encode($groupTitlesMap, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;
 
     function getMekanTypes(locId) {
         const allKeys = Object.keys(groupTitles);
@@ -1329,7 +1300,7 @@ function odendiIsaretle(id, baslik) {
                     });
                 }
             })
-            .catch(() => Swal.fire('Hata', 'Sunucu ile bağlantı kurulamadı.', 'error'));
+            .catch(() => Swal.fire({ titleText: 'Hata', text: 'Sunucu ile bağlantı kurulamadı.', icon: 'error' }));
         }
     });
 }
@@ -1368,10 +1339,10 @@ function normalAboneligeCevir(id, baslik) {
                             color: document.documentElement.classList.contains('dark') ? '#f8fafc' : '#0f172a'
                         }).then(() => window.location.reload());
                     } else {
-                        Swal.fire('Hata', data.message || 'İşlem gerçekleştirilemedi.', 'error');
+                        Swal.fire({ titleText: 'Hata', text: data.message || 'İşlem gerçekleştirilemedi.', icon: 'error' });
                     }
                 })
-                .catch(() => Swal.fire('Hata', 'Sunucu ile bağlantı kurulamadı.', 'error'));
+                .catch(() => Swal.fire({ titleText: 'Hata', text: 'Sunucu ile bağlantı kurulamadı.', icon: 'error' }));
         }
     });
 }

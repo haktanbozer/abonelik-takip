@@ -20,20 +20,11 @@ try {
             OR (next_payment_date IS NOT NULL AND next_payment_date <= DATE_ADD(CURRENT_DATE, INTERVAL 3 DAY))
         )
         ORDER BY COALESCE(trial_end_date, next_payment_date) ASC
-        LIMIT 5
     ");
     $stmtUrgentList->execute([$_SESSION['user_id']]);
     $urgentItems = $stmtUrgentList->fetchAll();
-
-    $stmtUrgentCount = $pdo->prepare("
-        SELECT COUNT(*) FROM subscriptions 
-        WHERE user_id = ? AND status = 'active' AND (
-            (is_trial = 1 AND trial_end_date IS NOT NULL AND trial_end_date <= DATE_ADD(CURRENT_DATE, INTERVAL 3 DAY))
-            OR (next_payment_date IS NOT NULL AND next_payment_date <= DATE_ADD(CURRENT_DATE, INTERVAL 3 DAY))
-        )
-    ");
-    $stmtUrgentCount->execute([$_SESSION['user_id']]);
-    $urgentCount = (int)$stmtUrgentCount->fetchColumn();
+    $urgentCount = count($urgentItems);
+    $urgentItems = array_slice($urgentItems, 0, 5);
 } catch (Exception $e) {
     // sessizce gec
 }
@@ -51,19 +42,9 @@ try {
     <meta name="theme-color" content="#0f172a">
     
     <!-- Tailwind CSS (Derlenmiş Üretim Dosyası veya CDN Yedeklemesi) -->
-    <?php if (file_exists(__DIR__ . '/dist/style.css')): ?>
-        <link rel="stylesheet" href="dist/style.css?v=<?= filemtime(__DIR__ . '/dist/style.css') ?>">
-    <?php else: ?>
-        <script src="https://cdn.tailwindcss.com"></script>
-        <script>
-            tailwind.config = {
-                darkMode: 'class',
-                theme: { extend: { colors: { brand: { 50: '#f0f9ff', 100: '#e0f2fe', 500: '#0ea5e9', 600: '#0284c7', 700: '#0369a1' } } } }
-            };
-        </script>
-    <?php endif; ?>
+    <link rel="stylesheet" href="dist/style.css?v=<?= filemtime(__DIR__ . '/dist/style.css') ?>">
 
-    <script>
+    <script nonce="<?= cspNonce() ?>">
         // Sayfa yuklenmeden once beyaz/karanlik tema sinifini derhal uygula (FOUC onleyici)
         if (localStorage.getItem('color-theme') === 'dark') {
             document.documentElement.classList.add('dark');
@@ -82,8 +63,9 @@ try {
         }
     </script>
     
-    <!-- SweetAlert2 -->
-    <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11" crossorigin="anonymous"></script>
+    <!-- SweetAlert2 (yerel kopya) ve ortak arayüz olayları -->
+    <script src="assets/vendor/sweetalert2.all.min.js?v=11.26.28"></script>
+    <script src="assets/app.js?v=<?= filemtime(__DIR__ . '/assets/app.js') ?>"></script>
     
     <style>
         body { transition: background-color 0.2s, color 0.2s; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
@@ -131,7 +113,7 @@ try {
                     }
                 ?>
                 <a href="secim.php" class="flex items-center gap-1 sm:gap-1.5 px-2.5 py-1 sm:py-1.5 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800/80 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700/60 rounded-xl text-xs font-semibold transition ml-1 sm:ml-2 shadow-sm group flex-shrink-0" title="Alan / Portföy Değiştir">
-                    <span class="text-xs sm:text-sm"><?= $aktifKonumIcon ?></span>
+                    <span class="text-xs sm:text-sm"><?= htmlspecialchars($aktifKonumIcon) ?></span>
                     <span class="max-w-[90px] xs:max-w-[130px] sm:max-w-[160px] truncate text-[11px] sm:text-xs"><?= htmlspecialchars($aktifKonumAd) ?></span>
                     <svg class="w-3 h-3 text-slate-400 group-hover:text-slate-600 dark:group-hover:text-white transition flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"></path></svg>
                 </a>

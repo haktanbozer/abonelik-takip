@@ -1,12 +1,15 @@
 <?php
-$code = $_GET['code'] ?? 'general';
+require_once __DIR__ . '/guvenlik.php';
+guvenlikBasliklariGonder();
+$code = is_string($_GET['code'] ?? null) ? $_GET['code'] : 'general';
+http_response_code($code === 'auth' ? 401 : ($code === 'db' ? 503 : 500));
 $titles = [
     'db' => 'Veritabanı Bağlantı Hatası',
     'auth' => 'Yetkisiz Erişim',
     'general' => 'Bir Hata Oluştu'
 ];
 $messages = [
-    'db' => 'Veritabanına bağlanılamadı. Lütfen .env dosyasındaki MySQL kullanıcı adı ve şifrenizi kontrol edin.',
+    'db' => 'Veritabanına bağlanılamadı. Sorun sürerse site yöneticisine haber verin.',
     'auth' => 'Bu sayfayı görüntülemek için giriş yapmanız gerekmektedir.',
     'general' => 'İşlem sırasında beklenmedik bir sorun oluştu.'
 ];
@@ -19,13 +22,8 @@ $message = $messages[$code] ?? $messages['general'];
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title><?= htmlspecialchars($title) ?> - Abonelik Takip</title>
-    <?php if (file_exists(__DIR__ . '/dist/style.css')): ?>
-        <link rel="stylesheet" href="dist/style.css?v=<?= filemtime(__DIR__ . '/dist/style.css') ?>">
-    <?php else: ?>
-        <script src="https://cdn.tailwindcss.com"></script>
-        <script>tailwind.config = { darkMode: 'class' };</script>
-    <?php endif; ?>
-    <script>
+    <link rel="stylesheet" href="dist/style.css?v=<?= filemtime(__DIR__ . '/dist/style.css') ?>">
+    <script nonce="<?= cspNonce() ?>">
         if (localStorage.getItem('color-theme') === 'dark') {
             document.documentElement.classList.add('dark');
         } else {
@@ -44,9 +42,6 @@ $message = $messages[$code] ?? $messages['general'];
         <div class="space-y-2">
             <a href="index.php" class="block w-full py-3 bg-blue-600 hover:bg-blue-700 text-white rounded-xl font-bold text-sm transition">
                 Ana Sayfaya Dön
-            </a>
-            <a href="install.php" class="block w-full py-3 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 rounded-xl font-semibold text-xs transition">
-                Kurulum Sihirbazını Kontrol Et
             </a>
         </div>
     </div>

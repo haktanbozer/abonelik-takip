@@ -1,0 +1,14 @@
+# Hassas dosyalar web üzerinden okunamaz
+<FilesMatch "(^\.|\.(env|sql|log|md|ini|bat|sh|lock|bak|example)$|^(LICENSE|tailwind\.config\.js|migrations\.php|guvenlik\.php)$)">
+    <IfModule mod_authz_core.c>
+        Require all denied
+    </IfModule>
+    <IfModule !mod_authz_core.c>
+        Order Deny,Allow
+        Deny from all
+    </IfModule>
+</FilesMatch>
+
+<IfModule mod_alias.c>
+    RedirectMatch 404 "/\.git(/|$)"
+</IfModule>

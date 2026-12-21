@@ -25,7 +25,8 @@ if (isset($_GET['format']) && $_GET['format'] === 'json') {
 
         echo json_encode(['status' => 'success', 'cards' => $cList, 'accounts' => $pList]);
     } catch (Exception $e) {
-        echo json_encode(['status' => 'error', 'message' => $e->getMessage()]);
+        sistemLogla("Ödeme aracı listesi hatası: " . $e->getMessage(), 'ERROR');
+        echo json_encode(['status' => 'error', 'message' => 'Liste alınamadı.']);
     }
     exit;
 }
@@ -116,7 +117,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 guvenliYonlendir("kredi-kartlari.php?tab=cards&msg=updated");
             } catch (Exception $e) {
                 sistemLogla("Kart güncelleme hatası: " . $e->getMessage(), 'ERROR');
-                $error = "Kart güncellenirken bir hata oluştu: " . $e->getMessage();
+                $error = "Kart güncellenirken bir hata oluştu.";
             }
         }
     } 
@@ -124,17 +125,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     elseif ($action === 'delete' || $action === 'delete_card') {
         $cardId = (int)($_POST['card_id'] ?? 0);
         try {
-            // Bağlı aboneliklerin referansını temizle
-            $stmtUnlink = $pdo->prepare("UPDATE subscriptions SET credit_card_id = NULL WHERE credit_card_id = ?");
-            $stmtUnlink->execute([$cardId]);
-
-            $stmt = $pdo->prepare("DELETE FROM credit_cards WHERE id = ?" . ($isAdmin ? "" : " AND user_id = ?"));
-            $stmt->execute($isAdmin ? [$cardId] : [$cardId, $userId]);
-            sistemLogla("Kredi Kartı Silindi (ID: {$cardId})", 'WARNING');
+            if (odemeAraciSil('credit_card', $cardId, $userId, $isAdmin)) {
+                sistemLogla("Kredi Kartı Silindi (ID: {$cardId})", 'WARNING');
+            }
             guvenliYonlendir("kredi-kartlari.php?tab=cards&msg=deleted");
         } catch (Exception $e) {
             sistemLogla("Kart silme hatası: " . $e->getMessage(), 'ERROR');
-            $error = "Kart silinirken bir hata oluştu: " . $e->getMessage();
+            $error = "Kart silinirken bir hata oluştu.";
         }
     }
     // 4. BANKA HESABI EKLE
@@ -167,7 +164,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 guvenliYonlendir("kredi-kartlari.php?tab=bank&msg=bank_added");
             } catch (Exception $e) {
                 sistemLogla("Banka hesabı ekleme hatası: " . $e->getMessage(), 'ERROR');
-                $error = "Banka hesabı kaydedilirken hata oluştu: " . $e->getMessage();
+                $error = "Banka hesabı kaydedilirken hata oluştu.";
             }
         }
     }
@@ -201,7 +198,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 guvenliYonlendir("kredi-kartlari.php?tab=bank&msg=bank_updated");
             } catch (Exception $e) {
                 sistemLogla("Banka hesabı güncelleme hatası: " . $e->getMessage(), 'ERROR');
-                $error = "Hesap güncellenirken hata oluştu: " . $e->getMessage();
+                $error = "Hesap güncellenirken hata oluştu.";
             }
         }
     }
@@ -209,17 +206,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     elseif ($action === 'delete_bank') {
         $bankId = (int)($_POST['bank_id'] ?? 0);
         try {
-            // Bağlı aboneliklerin referansını temizle
-            $stmtUnlink = $pdo->prepare("UPDATE subscriptions SET payment_method_id = NULL WHERE payment_method_id = ?");
-            $stmtUnlink->execute([$bankId]);
-
-            $stmt = $pdo->prepare("DELETE FROM payment_methods WHERE id = ?" . ($isAdmin ? "" : " AND user_id = ?"));
-            $stmt->execute($isAdmin ? [$bankId] : [$bankId, $userId]);
-            sistemLogla("Banka Hesabı Silindi (ID: {$bankId})", 'WARNING');
+            if (odemeAraciSil('payment_method', $bankId, $userId, $isAdmin)) {
+                sistemLogla("Banka Hesabı Silindi (ID: {$bankId})", 'WARNING');
+            }
             guvenliYonlendir("kredi-kartlari.php?tab=bank&msg=bank_deleted");
         } catch (Exception $e) {
             sistemLogla("Banka hesabı silme hatası: " . $e->getMessage(), 'ERROR');
-            $error = "Hesap silinirken hata oluştu: " . $e->getMessage();
+            $error = "Hesap silinirken hata oluştu.";
         }
     }
 }
@@ -499,7 +492,7 @@ require_once __DIR__ . '/header.php';
                                 data-card='<?= htmlspecialchars(json_encode($card), ENT_QUOTES, "UTF-8") ?>'>
                                 Düzenle
                             </button>
-                            <form method="POST" onsubmit="return confirm('Bu kredi kartını silmek istediğinize emin misiniz?');" class="inline">
+                            <form method="POST" data-onay="Bu kredi kartını silmek istediğinize emin misiniz?" class="inline">
                                 <?= csrfAlaniniEkle() ?>
                                 <input type="hidden" name="action" value="delete_card">
                                 <input type="hidden" name="card_id" value="<?= $card['id'] ?>">
@@ -595,7 +588,7 @@ require_once __DIR__ . '/header.php';
                                 data-bank='<?= htmlspecialchars(json_encode($acc), ENT_QUOTES, "UTF-8") ?>'>
                                 Düzenle
                             </button>
-                            <form method="POST" onsubmit="return confirm('Bu banka hesabını silmek istediğinize emin misiniz?');" class="inline">
+                            <form method="POST" data-onay="Bu banka hesabını silmek istediğinize emin misiniz?" class="inline">
                                 <?= csrfAlaniniEkle() ?>
                                 <input type="hidden" name="action" value="delete_bank">
                                 <input type="hidden" name="bank_id" value="<?= $acc['id'] ?>">
@@ -783,7 +776,7 @@ require_once __DIR__ . '/header.php';
     </div>
 </div>
 
-<script>
+<script nonce="<?= cspNonce() ?>">
 document.addEventListener('DOMContentLoaded', function() {
     const cardModal = document.getElementById('cardModal');
     const bankModal = document.getElementById('bankModal');

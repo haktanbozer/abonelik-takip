@@ -28,29 +28,28 @@ function jsonYanit(array $data, int $statusCode = 200) {
 register_shutdown_function(function() {
     $error = error_get_last();
     if ($error !== null && in_array($error['type'], [E_ERROR, E_PARSE, E_CORE_ERROR, E_COMPILE_ERROR])) {
+        if (function_exists('sistemLogla')) {
+            sistemLogla("AJAX kritik hata: {$error['message']} ({$error['file']}:{$error['line']})", 'CRITICAL');
+        }
         jsonYanit([
             'success' => false,
-            'message' => 'Sunucu Hatası: ' . $error['message'] . ' (' . basename($error['file']) . ':' . $error['line'] . ')'
+            'message' => 'Sunucuda beklenmeyen bir hata oluştu.'
         ], 500);
     }
 });
 
 require_once __DIR__ . '/db.php';
 
-// Oturum Doğrulama (AJAX JSON yanıtlı: Kesinlikle 302 redirect üretmez, JSON döner)
-if (!isset($_SESSION['user_id'])) {
-    jsonYanit(['success' => false, 'message' => 'Oturum süresi doldu, lütfen tekrar giriş yapın.'], 401);
-}
-
-try {
-    $stmtAuth = $pdo->prepare("SELECT status FROM users WHERE id = ?");
-    $stmtAuth->execute([(int)$_SESSION['user_id']]);
-    $uStatus = $stmtAuth->fetchColumn();
-    if (!$uStatus || $uStatus === 'inactive') {
+// Oturum Doğrulama: sayfalarla aynı kontrol (durum, rol, şifre değişimi), yönlendirme yerine JSON
+$oturumDurumu = oturumDogrula();
+if ($oturumDurumu !== '') {
+    if ($oturumDurumu === 'error') {
+        jsonYanit(['success' => false, 'message' => 'Oturumunuz şu anda doğrulanamıyor. Lütfen biraz sonra tekrar deneyin.'], 503);
+    }
+    if ($oturumDurumu === 'inactive' || $oturumDurumu === 'deleted') {
         jsonYanit(['success' => false, 'message' => 'Hesap aktif değil veya silinmiş.'], 403);
     }
-} catch (Exception $e) {
-    jsonYanit(['success' => false, 'message' => 'Veritabanı bağlantı hatası.'], 500);
+    jsonYanit(['success' => false, 'message' => 'Oturum süresi doldu, lütfen tekrar giriş yapın.'], 401);
 }
 
 $userId = (int)$_SESSION['user_id'];
@@ -92,41 +91,33 @@ switch ($action) {
             $pdo->prepare("DELETE FROM subscription_access WHERE subscription_id = ?")->execute([$id]);
             $pdo->prepare("DELETE FROM subscription_shares WHERE subscription_id = ?")->execute([$id]);
 
-            // Ekli dosya varsa diskten temizle
+            $pdo->prepare("DELETE FROM subscription_price_history WHERE subscription_id = ?")->execute([$id]);
+
             $stmtAtt = $pdo->prepare("SELECT attachment_file FROM subscriptions WHERE id = ?");
             $stmtAtt->execute([$id]);
             $oldAtt = $stmtAtt->fetchColumn();
-            if (!empty($oldAtt)) {
-                $oldPath = __DIR__ . '/' . ltrim($oldAtt, '/\\');
-                if (file_exists($oldPath)) {
-                    @unlink($oldPath);
-                }
-            }
 
             // Ana kaydı sil
             $del = $pdo->prepare("DELETE FROM subscriptions WHERE id = ?");
             $del->execute([$id]);
 
             $pdo->commit();
+            belgeSil($oldAtt); // dosya ancak kayıt gerçekten silindiyse kaldırılır
             sistemLogla("Abonelik Silindi: ID {$id} (Kullanıcı: {$userId})", 'INFO');
             echo json_encode(['success' => true]);
         } catch (Exception $e) {
             $pdo->rollBack();
             sistemLogla("Abonelik silme hatası: " . $e->getMessage(), 'ERROR');
-            echo json_encode(['success' => false, 'message' => 'Silme başarısız: ' . $e->getMessage()]);
+            echo json_encode(['success' => false, 'message' => 'Silme işlemi başarısız oldu. Lütfen tekrar deneyin.']);
         }
         break;
 
     // 2. Dijital Hesap Şifresi Getirme (Master PIN Korumalı & Üye Yetkilendirmeli)
     case 'sifre_getir':
-        // CSRF Koruması (JSON yanıtlı, sessizce çökmez)
-        $csrfToken = $_POST['csrf_token'] ?? $_GET['csrf_token'] ?? '';
-        if (empty($csrfToken) || empty($_SESSION['csrf_token']) || !hash_equals($_SESSION['csrf_token'], $csrfToken)) {
-            jsonYanit(['success' => false, 'message' => 'Güvenlik oturumu süresi doldu (CSRF). Lütfen sayfayı yenileyip tekrar deneyin.']);
-        }
+        csrfKontrol($_POST['csrf_token'] ?? '');
 
         // subId ve pin POST body'den alınıyor (GET ile log/geçmişe düşmesini önlemek için)
-        $subId = (int)($_POST['id'] ?? $_GET['id'] ?? 0);
+        $subId = (int)($_POST['id'] ?? 0);
         $pin = trim($_POST['pin'] ?? '');
 
         if (!$subId) {
@@ -225,10 +216,21 @@ switch ($action) {
                 jsonYanit(['success' => false, 'message' => 'Şifre çözülemedi. Veritabanındaki şifreleme anahtarı (.env) eşleşmiyor olabilir.']);
             }
 
+            // Eski AES-256-CBC kaydını GCM biçimine yükselt
+            if (!str_starts_with($row['account_password_encrypted'], SIFRE_GCM_ONEK)) {
+                try {
+                    $yeni = sifrele($plainPassword);
+                    $pdo->prepare("UPDATE subscription_digital_details SET account_password_encrypted = ?, encryption_iv = ? WHERE subscription_id = ? AND account_password_encrypted = ?")
+                        ->execute([$yeni['encrypted'], $yeni['iv'], $subId, $row['account_password_encrypted']]);
+                } catch (Exception $e) {
+                    sistemLogla('Şifre kaydı yükseltilemedi: ' . $e->getMessage(), 'WARNING');
+                }
+            }
+
             jsonYanit(['success' => true, 'password' => $plainPassword]);
         } catch (Exception $e) {
             sistemLogla('Şifre çözme hatası: ' . $e->getMessage(), 'ERROR');
-            jsonYanit(['success' => false, 'message' => 'Şifre çözme işlemi başarısız oldu: ' . $e->getMessage()]);
+            jsonYanit(['success' => false, 'message' => 'Şifre çözme işlemi başarısız oldu.']);
         }
         break;
 
@@ -259,23 +261,24 @@ switch ($action) {
             }
 
             $shareUserId = !empty($_POST['user_id']) ? (int)$_POST['user_id'] : null;
-            $shareEmail = trim($_POST['email'] ?? '');
-            if (!$shareUserId && !empty($name)) {
-                $findU = $pdo->prepare("SELECT id, email FROM users WHERE username = ? OR full_name = ? LIMIT 1");
-                $findU->execute([$name, $name]);
-                $matchedU = $findU->fetch();
-                if ($matchedU) {
-                    $shareUserId = (int)$matchedU['id'];
-                    if (empty($shareEmail)) $shareEmail = $matchedU['email'];
+            $shareEmail = null;
+            if ($shareUserId) {
+                // Üye yalnızca açıkça seçilirse bağlanır; isim benzerliği erişim izni sayılmaz
+                $findU = $pdo->prepare("SELECT email FROM users WHERE id = ? AND status = 'active'");
+                $findU->execute([$shareUserId]);
+                $shareEmail = $findU->fetchColumn();
+                if ($shareEmail === false) {
+                    jsonYanit(['success' => false, 'message' => 'Seçilen üye bulunamadı.']);
                 }
             }
 
             $stmt = $pdo->prepare("INSERT INTO subscription_shares (subscription_id, user_id, person_name, person_email, share_amount) VALUES (?, ?, ?, ?, ?)");
-            $stmt->execute([$subId, $shareUserId, $name, $shareEmail ?: null, $amount]);
+            $stmt->execute([$subId, $shareUserId, $name, $shareEmail, $amount]);
 
             echo json_encode(['success' => true]);
         } catch (Exception $e) {
-            echo json_encode(['success' => false, 'message' => $e->getMessage()]);
+            sistemLogla('Ortak masraf hatası: ' . $e->getMessage(), 'ERROR');
+            echo json_encode(['success' => false, 'message' => 'İşlem gerçekleştirilemedi. Lütfen tekrar deneyin.']);
         }
         break;
 
@@ -306,7 +309,8 @@ switch ($action) {
             }
             echo json_encode(['success' => true]);
         } catch (Exception $e) {
-            echo json_encode(['success' => false, 'message' => $e->getMessage()]);
+            sistemLogla('Ortak masraf hatası: ' . $e->getMessage(), 'ERROR');
+            echo json_encode(['success' => false, 'message' => 'İşlem gerçekleştirilemedi. Lütfen tekrar deneyin.']);
         }
         break;
 
@@ -388,7 +392,7 @@ switch ($action) {
             jsonYanit(['success' => true, 'message' => "Test e-postası {$toEmail} adresine başarıyla gönderildi!"]);
         } catch (Exception $e) {
             sistemLogla('SMTP Test Mail Hatası: ' . $e->getMessage(), 'ERROR');
-            jsonYanit(['success' => false, 'message' => 'E-posta gönderilemedi: ' . $e->getMessage()]);
+            jsonYanit(['success' => false, 'message' => 'E-posta gönderilemedi.' . (($_SESSION['role'] ?? 'USER') === 'ADMIN' ? ' ' . $e->getMessage() : '')]);
         }
         break;
 
@@ -401,7 +405,7 @@ switch ($action) {
             if (!empty($types) && count($types) < 8) {
                 $placeholders = implode(',', array_fill(0, count($types), '?'));
                 $stmtCats = $pdo->prepare("SELECT id, name, slug, type, icon, color, sort_order FROM categories WHERE type IN ($placeholders) OR (('tax' IN ($placeholders) OR 'vergi' IN ($placeholders)) AND (LOWER(name) LIKE '%vergi%' OR LOWER(slug) LIKE '%vergi%' OR LOWER(name) LIKE '%maliye%' OR name = 'GSS') AND LOWER(name) NOT LIKE '%motorlu%') ORDER BY sort_order ASC, name ASC");
-                $stmtCats->execute($types);
+                $stmtCats->execute(array_merge($types, $types, $types));
                 $cats = $stmtCats->fetchAll(PDO::FETCH_ASSOC);
             } else {
                 $stmtCats = $pdo->query("SELECT id, name, slug, type, icon, color, sort_order FROM categories ORDER BY sort_order ASC, name ASC");
@@ -413,9 +417,10 @@ switch ($action) {
                 'categories' => $cats
             ]);
         } catch (Exception $e) {
+            sistemLogla('Kategori listesi hatası: ' . $e->getMessage(), 'ERROR');
             echo json_encode([
                 'success' => false,
-                'message' => $e->getMessage(),
+                'message' => 'Kategoriler alınamadı.',
                 'categories' => []
             ]);
         }
@@ -459,13 +464,9 @@ switch ($action) {
                     LEFT JOIN subscription_utility_details u ON s.id = u.subscription_id
                     LEFT JOIN subscription_bes_details bes ON s.id = bes.subscription_id
                     LEFT JOIN subscription_insurance_details ins ON s.id = ins.subscription_id
-                    WHERE s.id = ? AND (
-                        s.user_id = ? OR 
-                        s.payer_user_id = ? OR 
-                        EXISTS (SELECT 1 FROM subscription_access sa WHERE sa.subscription_id = s.id AND sa.user_id = ?)
-                    )
+                    WHERE s.id = ? AND (s.user_id = ? OR s.payer_user_id = ?)
                 ");
-                $stmt->execute([$subId, $userId, $userId, $userId]);
+                $stmt->execute([$subId, $userId, $userId]);
             }
             $sub = $stmt->fetch();
 
@@ -542,7 +543,7 @@ switch ($action) {
             ]);
         } catch (Exception $e) {
             sistemLogla("Ödendi işaretleme hatası: " . $e->getMessage(), 'ERROR');
-            echo json_encode(['success' => false, 'message' => 'İşlem gerçekleştirilemedi: ' . $e->getMessage()]);
+            echo json_encode(['success' => false, 'message' => 'İşlem gerçekleştirilemedi. Lütfen tekrar deneyin.']);
         }
         break;
 
@@ -571,7 +572,7 @@ switch ($action) {
             echo json_encode(['success' => true, 'message' => 'Abonelik başarıyla normal ücretli aboneliğe çevrildi.']);
         } catch (Exception $e) {
             sistemLogla("Deneme sürümü çevirme hatası: " . $e->getMessage(), 'ERROR');
-            echo json_encode(['success' => false, 'message' => 'Hata: ' . $e->getMessage()]);
+            echo json_encode(['success' => false, 'message' => 'İşlem gerçekleştirilemedi. Lütfen tekrar deneyin.']);
         }
         break;
 
@@ -628,7 +629,7 @@ switch ($action) {
             ]);
         } catch (Exception $e) {
             sistemLogla("Tarife uyarlama hatası: " . $e->getMessage(), 'ERROR');
-            echo json_encode(['success' => false, 'message' => 'Hata: ' . $e->getMessage()]);
+            echo json_encode(['success' => false, 'message' => 'İşlem gerçekleştirilemedi. Lütfen tekrar deneyin.']);
         }
         break;
 
@@ -664,8 +665,10 @@ switch ($action) {
             ]);
         } catch (Exception $e) {
             sistemLogla("Abonelik durum değiştirme hatası: " . $e->getMessage(), 'ERROR');
-            echo json_encode(['success' => false, 'message' => 'Hata: ' . $e->getMessage()]);
+            echo json_encode(['success' => false, 'message' => 'İşlem gerçekleştirilemedi. Lütfen tekrar deneyin.']);
         }
+        break;
+
     // 12. Aylık Bütçe Limiti Güncelleme
     case 'butce_guncelle':
         csrfKontrol($_POST['csrf_token'] ?? '');
@@ -689,7 +692,7 @@ switch ($action) {
             ]);
         } catch (Exception $e) {
             sistemLogla("Bütçe güncelleme hatası: " . $e->getMessage(), 'ERROR');
-            jsonYanit(['success' => false, 'message' => 'Bütçe güncellenirken bir hata oluştu: ' . $e->getMessage()], 500);
+            jsonYanit(['success' => false, 'message' => 'Bütçe güncellenirken bir hata oluştu.'], 500);
         }
         break;
 

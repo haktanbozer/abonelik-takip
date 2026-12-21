@@ -48,7 +48,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     $mesajTuru = 'success';
                 } catch (Exception $e) {
                     if ($pdo->inTransaction()) $pdo->rollBack();
-                    $mesaj = "Mekan eklenirken hata oluştu: " . $e->getMessage();
+                    sistemLogla("Mekan eklenirken hata oluştu: " . $e->getMessage(), 'ERROR');
+                    $mesaj = "Mekan eklenirken hata oluştu.";
                     $mesajTuru = 'error';
                 }
             }
@@ -77,7 +78,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     $mesaj = "Mekan başarıyla güncellendi.";
                     $mesajTuru = 'success';
                 } catch (Exception $e) {
-                    $mesaj = "Güncelleme hatası: " . $e->getMessage();
+                    sistemLogla("Güncelleme hatası: " . $e->getMessage(), 'ERROR');
+                    $mesaj = "Güncelleme hatası.";
                     $mesajTuru = 'error';
                 }
             }
@@ -105,7 +107,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $mesajTuru = 'success';
         } catch (Exception $e) {
             if ($pdo->inTransaction()) $pdo->rollBack();
-            $mesaj = "Yetkiler güncellenirken hata oluştu: " . $e->getMessage();
+            sistemLogla("Yetkiler güncellenirken hata oluştu: " . $e->getMessage(), 'ERROR');
+            $mesaj = "Yetkiler güncellenirken hata oluştu.";
             $mesajTuru = 'error';
         }
     }
@@ -132,7 +135,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
         } catch (Exception $e) {
             if ($pdo->inTransaction()) $pdo->rollBack();
-            $mesaj = "Silme işlemi sırasında hata: " . $e->getMessage();
+            sistemLogla("Silme işlemi sırasında hata: " . $e->getMessage(), 'ERROR');
+            $mesaj = "Silme işlemi sırasında hata.";
             $mesajTuru = 'error';
         }
     }
@@ -162,11 +166,11 @@ try {
     $sql = "
         SELECT l.*, 
                COUNT(s.id) as sub_count,
-               COALESCE(SUM(CASE WHEN s.billing_cycle = 'monthly' THEN s.price 
-                                 WHEN s.billing_cycle = 'annual' THEN s.price / 12 
-                                 ELSE s.price END), 0) as monthly_total
+               COALESCE(SUM(" . aylikTutarSql() . "), 0) as monthly_total
         FROM locations l
         LEFT JOIN subscriptions s ON l.id = s.location_id AND s.status = 'active'
+        LEFT JOIN categories c ON s.category_id = c.id
+        LEFT JOIN subscription_insurance_details ins ON s.id = ins.subscription_id
         GROUP BY l.id
         ORDER BY l.id ASC
     ";
@@ -299,7 +303,7 @@ require_once __DIR__ . '/header.php';
                                 ];
                                 foreach ($hizliEmojiler as $em => $title):
                                 ?>
-                                    <button type="button" onclick="document.getElementById('mekan_icon_input').value = '<?= $em ?>'" 
+                                    <button type="button" data-deger-hedef="mekan_icon_input" data-deger="<?= $em ?>" 
                                         class="w-8 h-8 flex items-center justify-center rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-sm transition transform hover:scale-110 active:scale-95 border border-slate-200 dark:border-slate-700" 
                                         title="<?= $title ?>">
                                         <?= $em ?>
@@ -414,7 +418,7 @@ require_once __DIR__ . '/header.php';
                                 <a href="mekan-yonetimi.php?duzenle=<?= $m['id'] ?>" class="px-3 py-1.5 bg-blue-50 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400 hover:bg-blue-100 dark:hover:bg-blue-900/50 rounded-lg text-xs font-bold transition">
                                     ✏️ Düzenle
                                 </a>
-                                <form method="POST" onsubmit="return confirm('Bu mekanı ve bağlı tüm yetkileri silmek istediğinize emin misiniz?');" class="inline">
+                                <form method="POST" data-onay="Bu mekanı ve bağlı tüm yetkileri silmek istediğinize emin misiniz?" class="inline">
                                     <?= csrfAlaniniEkle() ?>
                                     <input type="hidden" name="sil_mekan_id" value="<?= $m['id'] ?>">
                                     <button type="submit" class="px-3 py-1.5 bg-rose-50 dark:bg-rose-900/20 text-rose-600 dark:text-rose-400 hover:bg-rose-100 dark:hover:bg-rose-900/40 rounded-lg text-xs font-bold transition">
@@ -493,7 +497,7 @@ require_once __DIR__ . '/header.php';
         </div>
 
     </div>
-<script>
+<script nonce="<?= cspNonce() ?>">
 document.addEventListener('DOMContentLoaded', function() {
     const nameInput = document.querySelector('input[name="name"]');
     const iconInput = document.getElementById('mekan_icon_input');

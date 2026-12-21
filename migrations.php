@@ -11,12 +11,25 @@ if (!defined('HEADER_INCLUDED') && !isset($pdo)) {
     die('Doğrudan erişim engellendi.');
 }
 
-function semaGuncelle(PDO $pdo) {
-    $currentVersion = 20;
+/** Uygulanan son migration. Yeni bir migration eklendiğinde bu değer onun adıyla değiştirilmelidir. */
+const SEMA_SON_SURUM = 'v22_guvenlik_ve_indeksler';
 
+function semaGuncelle(PDO $pdo) {
     // Oturumda zaten doğrulanmışsa sıfır sorguyla hemen dön
-    if (!empty($_SESSION['_abonelik_schema_version']) && $_SESSION['_abonelik_schema_version'] >= $currentVersion) {
+    if (($_SESSION['_abonelik_schema_version'] ?? null) === SEMA_SON_SURUM) {
         return;
+    }
+
+    // Yeni oturumlarda tek ve ucuz bir sorgu yeterli
+    try {
+        $stmt = $pdo->prepare("SELECT 1 FROM `schema_migrations` WHERE `version` = ?");
+        $stmt->execute([SEMA_SON_SURUM]);
+        if ($stmt->fetchColumn()) {
+            $_SESSION['_abonelik_schema_version'] = SEMA_SON_SURUM;
+            return;
+        }
+    } catch (PDOException $e) {
+        // Tablo henüz yok; aşağıda oluşturulur
     }
 
     try {
@@ -47,8 +60,7 @@ function semaGuncelle(PDO $pdo) {
                     ('v14_insurance_installments'), ('v15_category_types'),
                     ('v16_insurance_location_sync'), ('v17_card_color_fix')
                 ");
-                $_SESSION['_abonelik_schema_version'] = $currentVersion;
-                return;
+                $appliedMap = array_flip($pdo->query("SELECT `version` FROM `schema_migrations`")->fetchAll(PDO::FETCH_COLUMN));
             }
         }
 
@@ -399,6 +411,54 @@ function semaGuncelle(PDO $pdo) {
                         $pdo->exec("ALTER TABLE `users` ADD COLUMN `monthly_budget` DECIMAL(10, 2) NOT NULL DEFAULT 0.00 AFTER `full_name`");
                     }
                 } catch (Exception $e) {}
+            },
+            // Önceden db.php içinde her istekte çalışan, migration listesinde bulunmayan düzeltmeler
+            'v21_eski_db_duzeltmeleri' => function($pdo) {
+                $pdo->exec("
+                    UPDATE `locations` SET `icon` = 'tax'
+                    WHERE (LOWER(`name`) LIKE '%vergi%' OR LOWER(`name`) LIKE '%tax%')
+                      AND (`icon` IN ('chart', 'home', '') OR `icon` IS NULL)
+                ");
+                $pdo->exec("
+                    CREATE TABLE IF NOT EXISTS `login_attempts` (
+                        `ip_address` VARCHAR(45) NOT NULL PRIMARY KEY,
+                        `username` VARCHAR(50) DEFAULT NULL,
+                        `attempts` INT DEFAULT 1,
+                        `last_attempt` DATETIME DEFAULT CURRENT_TIMESTAMP,
+                        `locked_until` DATETIME DEFAULT NULL
+                    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+                ");
+            },
+            'v22_guvenlik_ve_indeksler' => function($pdo) {
+                guvenlikDosyalariniOlustur();
+
+                // Hesap bazlı giriş kilidi (farklı IP'lerden aynı hesaba yapılan denemeler için)
+                $pdo->exec("
+                    CREATE TABLE IF NOT EXISTS `account_login_attempts` (
+                        `account_hash` CHAR(64) NOT NULL PRIMARY KEY,
+                        `attempts` INT NOT NULL DEFAULT 1,
+                        `last_attempt` DATETIME NOT NULL,
+                        `locked_until` DATETIME NULL
+                    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+                ");
+
+                // Ortaklar artık e-postayla değil üye kimliğiyle eşleşir; mevcut eşleşmeleri koru
+                $pdo->exec("
+                    UPDATE `subscription_shares` sh
+                    JOIN `users` u ON u.email = sh.person_email
+                    SET sh.user_id = u.id
+                    WHERE sh.user_id IS NULL AND sh.person_email IS NOT NULL AND sh.person_email != ''
+                ");
+
+                $indeksler = [
+                    ['notification_logs', 'idx_nl_user_sent', '`user_id`, `sent_at`'],
+                    ['subscription_price_history', 'idx_sph_sub_date', '`subscription_id`, `changed_at`'],
+                ];
+                foreach ($indeksler as $ix) {
+                    if (!$pdo->query("SHOW INDEX FROM `{$ix[0]}` WHERE Key_name = '{$ix[1]}'")->fetch()) {
+                        $pdo->exec("ALTER TABLE `{$ix[0]}` ADD INDEX `{$ix[1]}` ({$ix[2]})");
+                    }
+                }
             }
         ];
 
@@ -416,7 +476,7 @@ function semaGuncelle(PDO $pdo) {
             }
         }
 
-        $_SESSION['_abonelik_schema_version'] = $currentVersion;
+        $_SESSION['_abonelik_schema_version'] = SEMA_SON_SURUM;
     } catch (Exception $e) {
         sistemLogla("Şema Güncelleme Yöneticisi Hatası: " . $e->getMessage(), 'ERROR');
     }

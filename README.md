@@ -1,9 +1,9 @@
 # 💳 Abonelik ve Fatura Takip Sistemi (Subscription & Recurring Bill Tracker)
 
-[![PHP Version](https://img.shields.io/badge/PHP-7.4%20|%208.0%20|%208.1%20|%208.2%20|%208.3-blue.svg)](https://www.php.net/)
+[![PHP Version](https://img.shields.io/badge/PHP-7.3%20→%208.5-blue.svg)](https://www.php.net/)
 [![Database](https://img.shields.io/badge/Database-MySQL%20%7C%20MariaDB-orange.svg)](https://mariadb.org/)
 [![Styling](https://img.shields.io/badge/UI-Tailwind%20CSS%203-38bdf8.svg)](https://tailwindcss.com/)
-[![Encryption](https://img.shields.io/badge/Security-AES--256--CBC%20%7C%20CSP-emerald.svg)](https://owasp.org/)
+[![Encryption](https://img.shields.io/badge/Security-AES--256--GCM%20%7C%20CSP-emerald.svg)](https://owasp.org/)
 [![PWA](https://img.shields.io/badge/PWA-Ready-purple.svg)](https://web.dev/progressive-web-apps/)
 [![License](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 
@@ -28,7 +28,7 @@ Hem dijital platformlarınızı (Netflix, Spotify, ChatGPT vb.), hem ev faturala
 * Hız, kota, operatör, servis türü (Fiber, VDSL, Mobil) ve modem kira bedeli takibi.
 
 ### 3. 💻 Dijital Platform & SaaS Kasası
-* **AES-256-CBC Şifreli Kasa:** Kullanıcı adı ve şifreler veritabanında düz metin olarak değil, OpenSSL AES-256-CBC ile rastgele IV ile şifreli tutulur.
+* **AES-256-GCM Şifreli Kasa:** Hesap şifreleri veritabanında düz metin olarak değil, OpenSSL AES-256-GCM ile şifreli tutulur. Önceki sürümlerin AES-256-CBC kayıtları okunmaya devam eder ve ilk görüntülemede yeni biçime geçirilir.
 * **Master PIN Koruması:** Dijital şifreler ekranda maskeli görünür (`••••••••`). Yalnızca Master PIN doğrulandığında geçici olarak çözülür.
 * **Master PIN Kaba Kuvvet Koruması:** 5 ardışık hatalı PIN girişinde veritabanı kilit mekanizması devreye girer.
 * **Üyeler Arası Seçici Şifre Paylaşımı:** Dijital abonelik sahibi, hesap şifresini hangi üyelerin görebileceğini tek tıkla seçebilir (`subscription_access`).
@@ -89,7 +89,7 @@ Hem dijital platformlarınızı (Netflix, Spotify, ChatGPT vb.), hem ev faturala
 ### 13. 🤖 Otomatik Bildirim Motoru (`cron-mail.php`)
 * cPanel veya Linux crontab üzerinden her sabah arka planda otomatik çalışır.
 * Fatura, taahhüt ve deneme sürümü uyarılarını doğrudan ilgili üyeye HTML e-posta olarak iletir.
-* Gömülü **PHPMailer (v6.9)** ile Composer veya harici kütüphane gerektirmez.
+* Gömülü **PHPMailer (v7)** ile Composer veya harici kütüphane gerektirmez.
 
 ### 14. 📱 PWA (Progressive Web App) Desteği
 * Android, iOS ve masaüstünde yerel uygulama gibi kurulabilir.
@@ -104,8 +104,17 @@ Hem dijital platformlarınızı (Netflix, Spotify, ChatGPT vb.), hem ev faturala
 * **IDOR (Veri İzolasyonu):** Kullanıcılar sadece yetkili oldukları abonelikleri, mekanları ve kartları düzenleyebilir/görüntüleyebilir.
 * **CSRF Token Kalkanı:** Tüm formlar ve AJAX uç noktaları kriptografik token ile korunur.
 * **XSS & Katı CSP Politikası:** Çıktılar `htmlspecialchars` ile temizlenir; sayfalarda dinamik `nonce` tabanlı Content-Security-Policy (CSP) başlıkları uygulanır.
-* **Brute-Force Koruması:** Giriş sayfasında 5 hatalı denemede IP kilitlenir; Master PIN için kullanıcı bazlı kilit devrededir.
+* **Brute-Force Koruması:** Giriş sayfasında 5 hatalı denemede IP 15 dakika, aynı hesaba 20 hatalı denemede hesap 5 dakika kilitlenir; Master PIN için kullanıcı bazlı kilit devrededir.
 * **Path Traversal Koruması:** Yüklenen belgeler web erişimine kapalıdır, yalnızca yetki kontrolü yapan `belge-indir.php` üzerinden `realpath()` doğrulaması ile indirilebilir.
+
+---
+
+## 🧩 Gereksinimler
+
+* **PHP 7.3 – 8.5** (7.3, 7.4, 8.0, 8.1, 8.3, 8.4 ve 8.5 üzerinde test edilmiştir)
+* PHP eklentileri: `pdo_mysql`, `openssl`, `mbstring`, `fileinfo`
+* MySQL veya MariaDB
+* Apache/LiteSpeed (`.htaccess` için `AllowOverride All`) ya da `nginx.conf.example` kuralları eklenmiş Nginx
 
 ---
 
@@ -123,6 +132,22 @@ Sistemi paylaşımlı hosting (cPanel, Plesk), yerel sunucu (XAMPP, Laragon) vey
 
 > [!IMPORTANT]
 > **🔒 Kritik Güvenlik Uyarısı:** Kurulum sihirbazı başarıyla tamamlandıktan sonra, sunucunuzdaki **`install.php`** dosyasını **mutlaka silin**. Sistem kurulu olduğu sürece `install.php` kendisini erişime kilitlese de, dosyanın sunucudan tamamen silinmesi en güvenli uygulamadır.
+
+---
+
+### 🔐 Kurulumdan sonra kontrol edin
+
+* Tarayıcıda `https://alanadiniz.com/.env` ve `https://alanadiniz.com/logs/` adreslerini açın; **403 veya 404** görmelisiniz. İçerik görünüyorsa sunucunuz `.htaccess` okumuyordur. Nginx kullanıyorsanız `nginx.conf.example` içindeki kuralları ekleyin.
+* Daha güvenlisi hassas verileri web kökünün dışında tutmaktır:
+  * `.env` için sunucuda `ABONELIK_ENV_PATH=/home/kullanici/abonelik.env` ortam değişkenini tanımlayın. Komut satırından çalışan cron görevinde de aynı değişken bulunmalıdır.
+  * Oturum ve loglar için `.env` içine `STORAGE_PATH="/home/kullanici/abonelik-veri"` yazın.
+
+### ⬆️ Eski sürümden yükseltme
+
+Önce veritabanını ve `.env` dosyasını yedekleyin, sonra yeni dosyaları eskilerin üzerine yükleyin. İlk istekte veritabanı güncellenir ve eksik koruma dosyaları oluşturulur.
+
+* `.env` daha önce dışarıya açıktıysa veritabanı, SMTP ve cron şifrelerini değiştirin. `APP_SECRET_KEY` ile `MASTER_SALT` değerlerini değiştirmeyin; kayıtlı dijital şifreler açılamaz hale gelir.
+* Saat dilimi varsayılan olarak `Europe/Istanbul` kabul edilir. Farklıysa `.env` içine `APP_TIMEZONE` ekleyin.
 
 ---
 
@@ -144,6 +169,7 @@ Sunucunuzda crontab CLI desteği yoksa, harici bir cron servisi (cron-job.org vb
 ```
 GET https://alanadiniz.com/cron-mail.php?token=CRON_SECRET_DEGERINIZ
 ```
+Servis özel başlık destekliyorsa anahtarı adres yerine `Authorization: Bearer CRON_SECRET_DEGERINIZ` başlığıyla gönderin; adresler sunucu loglarına yazılır.
 
 ---
 
@@ -151,16 +177,15 @@ GET https://alanadiniz.com/cron-mail.php?token=CRON_SECRET_DEGERINIZ
 
 ```
 abonelik-takip/
+├── assets/                 # Ortak JavaScript ve SweetAlert2 yerel kopyası
 ├── components/             # Yeniden kullanılabilir UI bileşenleri
 ├── icons/                  # PWA ve favicon uygulama ikonları
 ├── logs/                   # Sistem ve güvenlik logları (.htaccess ile korumalı)
-├── PHPMailer/              # Gömülü PHPMailer v6.9 kütüphanesi
+├── PHPMailer/              # Gömülü PHPMailer v7 kütüphanesi
 ├── sessions/               # Güvenli PHP oturum dosyaları (.htaccess ile korumalı)
 ├── uploads/                # Yüklenen poliçe ve fatura belgeleri (.htaccess ile korumalı)
 │   └── documents/
-├── .cursorrules            # AI ajan ve geliştirici mimari kuralları
 ├── .env.example            # Çevre değişkenleri yapılandırma şablonu
-├── .gitattributes          # Satır sonu (LF) ve ikili dosya normalizasyonu
 ├── .gitignore              # Hassas verileri koruyan Git kuralları
 ├── .htaccess               # Apache güvenlik ve yönlendirme kuralları
 ├── build-css.bat           # Tailwind CSS derleme betiği
@@ -169,8 +194,10 @@ abonelik-takip/
 ├── README.md               # Detaylı sistem dokümantasyonu
 ├── SECURITY.md             # Güvenlik politikası ve açık bildirim yönergeleri
 ├── database.sql            # Temiz, hazır veritabanı şeması ve başlangıç verileri
+├── nginx.conf.example      # Nginx için eşdeğer erişim kuralları
+├── guvenlik.php            # Güvenlik başlıkları (CSP), PHP uyumluluğu ve koruma dosyaları
 ├── db.php                  # Veritabanı bağlantısı ve çekirdek fonksiyonlar
-├── migrations.php          # Otomatik versiyon ve şema göç yöneticisi (v1..v20)
+├── migrations.php          # Otomatik versiyon ve şema göç yöneticisi (v1..v22)
 ├── header.php              # Navigasyon, acil bildirimler ve CSP başlıkları
 ├── footer.php              # Sayfa altlığı, tema yöneticisi ve scriptler
 ├── sidebar.php             # Yönetim yan menüsü

@@ -1,6 +1,8 @@
-const CACHE_NAME = 'abonelik-takip-v2';
+const CACHE_NAME = 'abonelik-takip-v3';
 const STATIC_ASSETS = [
     './dist/style.css',
+    './assets/app.js',
+    './assets/vendor/sweetalert2.all.min.js',
     './offline.html',
     './manifest.json',
     './icons/favicon.png',
@@ -37,11 +39,12 @@ self.addEventListener('fetch', (event) => {
 
     event.respondWith(
         fetch(event.request).catch(() => {
-            return caches.match(event.request).then((response) => {
+            return caches.match(event.request, { ignoreSearch: true }).then((response) => {
                 if (response) return response;
-                if (event.request.headers.get('accept').includes('text/html')) {
+                if ((event.request.headers.get('accept') || '').includes('text/html')) {
                     return caches.match('./offline.html');
                 }
+                return Response.error();
             });
         })
     );

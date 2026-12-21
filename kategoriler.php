@@ -410,7 +410,7 @@ require_once __DIR__ . '/header.php';
                                             <a href="kategoriler.php?tab=kategoriler&edit_cat=<?= $c['id'] ?>" class="inline-flex items-center px-2.5 py-1 rounded-lg bg-blue-50 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400 hover:bg-blue-100 dark:hover:bg-blue-800/40 font-bold transition">
                                                 ✏️ Düzenle
                                             </a>
-                                            <form method="POST" onsubmit="return confirm('Bu kategoriyi silmek istediğinize emin misiniz?')" class="inline">
+                                            <form method="POST" data-onay="Bu kategoriyi silmek istediğinize emin misiniz?" class="inline">
                                                 <?= csrfAlaniniEkle() ?>
                                                 <input type="hidden" name="sil_cat_id" value="<?= $c['id'] ?>">
                                                 <button type="submit" class="inline-flex items-center px-2.5 py-1 rounded-lg bg-rose-50 dark:bg-rose-900/30 text-rose-600 dark:text-rose-400 hover:bg-rose-100 dark:hover:bg-rose-800/40 font-bold transition">

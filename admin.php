@@ -35,6 +35,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if (empty($username) || empty($password) || empty($email) || empty($masterPin)) {
             $mesaj = "Kullanıcı adı, e-posta, şifre ve Master PIN zorunludur.";
             $mesajTuru = 'error';
+        } elseif (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
+            $mesaj = "Geçerli bir e-posta adresi girin.";
+            $mesajTuru = 'error';
+        } elseif (mb_strlen($password, 'UTF-8') < SIFRE_MIN_UZUNLUK) {
+            $mesaj = "Şifre en az " . SIFRE_MIN_UZUNLUK . " karakter olmalıdır.";
+            $mesajTuru = 'error';
         } elseif (strlen($masterPin) < 4 || strlen($masterPin) > 8) {
             $mesaj = "Master PIN 4 ile 8 hane arasında olmalıdır.";
             $mesajTuru = 'error';
@@ -77,11 +83,23 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if ($id == $_SESSION['user_id'] && $role !== 'ADMIN') {
             $role = 'ADMIN'; // Kendi yetkisini dusuremez
         }
+        if ($id == $_SESSION['user_id']) {
+            $status = 'active'; // Kendi hesabini donduramaz
+        }
         
         $check = $pdo->prepare("SELECT COUNT(*) FROM users WHERE (username = ? OR email = ?) AND id != ?");
         $check->execute([$username, $email, $id]);
         if ($check->fetchColumn() > 0) {
             $mesaj = "Bu kullanıcı adı veya e-posta başka bir hesapta kullanılıyor.";
+            $mesajTuru = 'error';
+        } elseif ($username === '' || !filter_var($email, FILTER_VALIDATE_EMAIL)) {
+            $mesaj = "Kullanıcı adı ve geçerli bir e-posta adresi zorunludur.";
+            $mesajTuru = 'error';
+        } elseif ($password !== '' && mb_strlen($password, 'UTF-8') < SIFRE_MIN_UZUNLUK) {
+            $mesaj = "Şifre en az " . SIFRE_MIN_UZUNLUK . " karakter olmalıdır.";
+            $mesajTuru = 'error';
+        } elseif ($masterPin !== '' && (strlen($masterPin) < 4 || strlen($masterPin) > 8)) {
+            $mesaj = "Master PIN 4 ile 8 hane arasında olmalıdır.";
             $mesajTuru = 'error';
         } else {
             if (!empty($password) && !empty($masterPin)) {
@@ -149,6 +167,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 } catch (Exception $e) {}
 
                 // 4. Yetki ve güvenlik tablolarını temizle
+                $pdo->prepare("DELETE FROM location_access WHERE user_id = ?")->execute([$silId]);
+                $pdo->prepare("DELETE FROM notification_settings WHERE user_id = ?")->execute([$silId]);
+                $pdo->prepare("UPDATE subscription_shares SET user_id = NULL WHERE user_id = ?")->execute([$silId]);
                 try {
                     $pdo->prepare("DELETE FROM subscription_access WHERE user_id = ?")->execute([$silId]);
                 } catch (Exception $e) {}
@@ -168,7 +189,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     $pdo->rollBack();
                 }
                 sistemLogla("Kullanıcı silme hatası: " . $e->getMessage(), 'ERROR');
-                $mesaj = "Kullanıcı silinirken hata oluştu: " . $e->getMessage();
+                $mesaj = "Kullanıcı silinirken hata oluştu.";
                 $mesajTuru = 'error';
             }
         }
@@ -266,7 +287,7 @@ require_once __DIR__ . '/header.php';
                         </div>
                         <div>
                             <label class="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1"><?= $duzenleUser ? 'Yeni Şifre (Boş bırakılabilir)' : 'Şifre *' ?></label>
-                            <input type="password" name="password" <?= $duzenleUser ? '' : 'required' ?> 
+                            <input type="password" name="password" minlength="<?= SIFRE_MIN_UZUNLUK ?>" <?= $duzenleUser ? '' : 'required' ?> 
                                 class="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl p-2.5 text-slate-800 dark:text-white text-xs focus:ring-2 focus:ring-blue-500 outline-none transition">
                         </div>
                         <div>
@@ -363,7 +384,7 @@ require_once __DIR__ . '/header.php';
                                             ✏️ Düzenle
                                         </a>
                                         <?php if($u['id'] != $_SESSION['user_id']): ?>
-                                        <form method="POST" onsubmit="return confirm('Bu kullanıcıyı silmek istediğinize emin misiniz?')" class="inline">
+                                        <form method="POST" data-onay="Bu kullanıcıyı silmek istediğinize emin misiniz?" class="inline">
                                             <?= csrfAlaniniEkle() ?>
                                             <input type="hidden" name="sil_user_id" value="<?= $u['id'] ?>">
                                             <button type="submit" class="inline-flex items-center px-2.5 py-1 rounded-lg bg-rose-50 dark:bg-rose-900/30 text-rose-600 dark:text-rose-400 hover:bg-rose-100 dark:hover:bg-rose-800/40 font-bold transition">

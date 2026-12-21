@@ -38,9 +38,8 @@ try {
             $yetkili = (bool)$stmtAcc->fetchColumn();
         }
         if (!$yetkili) {
-            $userEmail = $_SESSION['user_email'] ?? '';
-            $stmtShare = $pdo->prepare("SELECT 1 FROM subscription_shares WHERE subscription_id = ? AND (user_id = ? OR (person_email IS NOT NULL AND person_email != '' AND person_email = ?))");
-            $stmtShare->execute([$id, $userId, $userEmail]);
+            $stmtShare = $pdo->prepare("SELECT 1 FROM subscription_shares WHERE subscription_id = ? AND user_id = ?");
+            $stmtShare->execute([$id, $userId]);
             $yetkili = (bool)$stmtShare->fetchColumn();
         }
 
@@ -61,16 +60,14 @@ try {
     $baseDir  = realpath(__DIR__ . '/uploads/documents');
 
     // Path Traversal Koruması
-    if (!$realPath || !$baseDir || strpos($realPath, $baseDir) !== 0 || !file_exists($realPath)) {
+    if (!$realPath || !$baseDir || strpos($realPath, $baseDir . DIRECTORY_SEPARATOR) !== 0 || !file_exists($realPath)) {
         sistemLogla("Belge dosyası diskte bulunamadı veya geçersiz yol: Sub ID {$id}", 'WARNING');
         http_response_code(404);
         die("Belge dosyası sunucuda bulunamadı.");
     }
 
     // MIME Türü Belirleme
-    $finfo = finfo_open(FILEINFO_MIME_TYPE);
-    $mimeType = finfo_file($finfo, $realPath) ?: 'application/octet-stream';
-    finfo_close($finfo);
+    $mimeType = (new finfo(FILEINFO_MIME_TYPE))->file($realPath) ?: 'application/octet-stream';
 
     // Orijinal İsim
     $downloadName = $sub['attachment_name'] ?: basename($realPath);
@@ -82,7 +79,8 @@ try {
         ob_end_clean();
     }
 
-    // HTTP Başlıkları
+    // HTTP Başlıkları (sayfa CSP'si tarayıcının yerleşik PDF görüntüleyicisini engelleyebilir)
+    header_remove('Content-Security-Policy');
     header('Content-Type: ' . $mimeType);
     header('Content-Length: ' . filesize($realPath));
     header('Cache-Control: private, max-age=0, must-revalidate');

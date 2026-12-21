@@ -1,0 +1,20 @@
+# Gizli yapılandırma
+.env
+.env.*
+!.env.example
+
+# Çalışma zamanı verileri (yalnızca koruma dosyaları depoda tutulur)
+/logs/*
+/sessions/*
+/uploads/documents/*
+!/logs/.htaccess
+!/logs/index.html
+!/sessions/.htaccess
+!/sessions/index.html
+!/uploads/documents/.htaccess
+!/uploads/documents/index.html
+!/uploads/documents/index.php
+
+/tools/
+/node_modules/
+.DS_Store

@@ -171,13 +171,8 @@ $aktifKartId = $_SESSION['aktif_kart_id'] ?? null;
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Portföy ve Alan Seçimi - Abonelik Takip</title>
     <link rel="icon" type="image/png" href="icons/favicon.png">
-    <?php if (file_exists(__DIR__ . '/dist/style.css')): ?>
-        <link rel="stylesheet" href="dist/style.css?v=<?= filemtime(__DIR__ . '/dist/style.css') ?>">
-    <?php else: ?>
-        <script src="https://cdn.tailwindcss.com"></script>
-        <script>tailwind.config = { darkMode: 'class' };</script>
-    <?php endif; ?>
-    <script>
+    <link rel="stylesheet" href="dist/style.css?v=<?= filemtime(__DIR__ . '/dist/style.css') ?>">
+    <script nonce="<?= cspNonce() ?>">
         if (localStorage.getItem('color-theme') === 'dark') {
             document.documentElement.classList.add('dark');
         } else {
@@ -310,10 +305,10 @@ $aktifKartId = $_SESSION['aktif_kart_id'] ?? null;
             <a href="admin.php" class="hover:text-blue-600 dark:hover:text-blue-400 transition font-semibold">🛠️ Yönetim Paneli</a>
             <span>&bull;</span>
         <?php endif; ?>
-        <a href="cikis.php" class="text-rose-500 hover:text-rose-600 transition font-semibold">Güvenli Çıkış</a>
+        <a href="cikis.php?csrf_token=<?= htmlspecialchars($_SESSION['csrf_token'] ?? '', ENT_QUOTES) ?>" class="text-rose-500 hover:text-rose-600 transition font-semibold">Güvenli Çıkış</a>
     </div>
 
-    <script>
+    <script nonce="<?= cspNonce() ?>">
         var themeToggleDarkIcon = document.getElementById('theme-toggle-dark-icon');
         var themeToggleLightIcon = document.getElementById('theme-toggle-light-icon');
 

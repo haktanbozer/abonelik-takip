@@ -111,14 +111,19 @@ try {
 // Son 1 yılda zamlanan aboneliklerin oranlarını hazırla
 $priceHikes = [];
 try {
-    $oneYearAgo = date('Y-m-d H:i:s', strtotime('-1 year'));
-    $histStmt = $pdo->query("
-        SELECT subscription_id, old_price, new_price, changed_at
-        FROM subscription_price_history
-        WHERE changed_at >= '{$oneYearAgo}'
-        ORDER BY changed_at ASC
-    ");
-    $histRows = $histStmt->fetchAll(PDO::FETCH_ASSOC);
+    $histRows = [];
+    // Yalnızca listelenen aboneliklerin geçmişi okunur
+    foreach (array_chunk(array_column($subscriptions, 'id'), 500) as $idGrubu) {
+        $yerTutucu = implode(',', array_fill(0, count($idGrubu), '?'));
+        $histStmt = $pdo->prepare("
+            SELECT subscription_id, old_price, new_price
+            FROM subscription_price_history
+            WHERE subscription_id IN ({$yerTutucu}) AND changed_at >= DATE_SUB(NOW(), INTERVAL 1 YEAR)
+            ORDER BY changed_at ASC, id ASC
+        ");
+        $histStmt->execute($idGrubu);
+        $histRows = array_merge($histRows, $histStmt->fetchAll());
+    }
     $subHikeMap = [];
     foreach ($histRows as $hr) {
         $sid = (int)$hr['subscription_id'];
@@ -228,7 +233,7 @@ try {
         <input type="hidden" name="status" value="<?= htmlspecialchars($filterStatus) ?>">
         
         <?php if ($isAdmin && !empty($allUsers)): ?>
-        <select name="payer" onchange="this.form.submit()"
+        <select name="payer" data-otomatik-gonder
             class="px-2.5 py-1.5 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-xs text-slate-700 dark:text-slate-300 focus:ring-2 focus:ring-blue-500 outline-none">
             <option value="all" <?= $filterPayer === 'all' ? 'selected' : '' ?>>👥 Tüm Üyeler</option>
             <option value="me" <?= $filterPayer === 'me' ? 'selected' : '' ?>>👤 Sadece Ben</option>
@@ -369,7 +374,7 @@ try {
                                         <?php endif; ?>
                                     </span>
                                     <?php if ($canEdit): ?>
-                                        <button type="button" onclick="odendiIsaretle(<?= $sub['id'] ?>, '<?= htmlspecialchars(addslashes($sub['title'])) ?>')" class="px-1.5 py-0.5 bg-emerald-50 dark:bg-emerald-500/10 hover:bg-emerald-100 dark:hover:bg-emerald-500/20 text-emerald-700 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-500/30 rounded text-[10px] font-bold transition flex items-center gap-0.5" title="Ödendi olarak işaretle ve bir sonraki döneme ötele">
+                                        <button type="button" <?= jsIslem('odendiIsaretle', [(int)$sub['id'], $sub['title']]) ?> class="px-1.5 py-0.5 bg-emerald-50 dark:bg-emerald-500/10 hover:bg-emerald-100 dark:hover:bg-emerald-500/20 text-emerald-700 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-500/30 rounded text-[10px] font-bold transition flex items-center gap-0.5" title="Ödendi olarak işaretle ve bir sonraki döneme ötele">
                                             ✓ Ödendi
                                         </button>
                                     <?php endif; ?>
@@ -520,7 +525,7 @@ try {
                     <a href="abonelik-duzenle.php?id=<?= $sub['id'] ?>" class="p-2 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 rounded-xl transition" title="Düzenle">
                         <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"></path></svg>
                     </a>
-                    <button onclick="silOnay(<?= $sub['id'] ?>, '<?= htmlspecialchars(addslashes($sub['title'])) ?>')" class="p-2 bg-rose-50 dark:bg-rose-500/10 hover:bg-rose-100 dark:hover:bg-rose-500/20 text-rose-600 dark:text-rose-400 rounded-xl transition" title="Sil">
+                    <button <?= jsIslem('silOnay', [(int)$sub['id'], $sub['title']]) ?> class="p-2 bg-rose-50 dark:bg-rose-500/10 hover:bg-rose-100 dark:hover:bg-rose-500/20 text-rose-600 dark:text-rose-400 rounded-xl transition" title="Sil">
                         <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path></svg>
                     </button>
                     <?php endif; ?>
@@ -532,7 +537,7 @@ try {
 
 <?php endif; ?>
 
-<script>
+<script nonce="<?= cspNonce() ?>">
     function silOnay(id, baslik) {
         Swal.fire({
             title: 'Aboneliği Sil?',
@@ -564,10 +569,10 @@ try {
                             timer: 1500
                         }).then(() => window.location.reload());
                     } else {
-                        Swal.fire('Hata', data.message || 'Silme işlemi başarısız', 'error');
+                        Swal.fire({ titleText: 'Hata', text: data.message || 'Silme işlemi başarısız', icon: 'error' });
                     }
                 })
-                .catch(() => Swal.fire('Hata', 'İstek gerçekleştirilemedi', 'error'));
+                .catch(() => Swal.fire({ titleText: 'Hata', text: 'İstek gerçekleştirilemedi', icon: 'error' }));
             }
         });
     }
@@ -613,7 +618,7 @@ try {
                         });
                     }
                 })
-                .catch(() => Swal.fire('Hata', 'Sunucu ile bağlantı kurulamadı.', 'error'));
+                .catch(() => Swal.fire({ titleText: 'Hata', text: 'Sunucu ile bağlantı kurulamadı.', icon: 'error' }));
             }
         });
     }

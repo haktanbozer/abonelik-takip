@@ -276,14 +276,14 @@ if ($sonrakiAy > 12) { $sonrakiAy = 1; $sonrakiYil++; }
                     <div class="space-y-1 mt-1 overflow-y-auto max-h-[70px]">
                         <?php foreach ($gununOdemeleri as $item): ?>
                             <div class="group/pill flex items-center justify-between p-1 rounded-lg text-[10px] sm:text-xs leading-tight font-semibold transition cursor-pointer <?= $item['type'] === 'cut' ? 'bg-amber-50 dark:bg-amber-500/10 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-500/20 hover:bg-amber-100 dark:hover:bg-amber-500/20' : 'bg-blue-50 dark:bg-blue-500/10 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-500/20 hover:bg-blue-100 dark:hover:bg-blue-500/20' ?>"
-                                onclick="hapTiklandi(<?= $item['id'] ?>, '<?= htmlspecialchars(addslashes($item['clean_title'])) ?>', '<?= paraFormat($item['price'], $item['currency']) ?>', '<?= $item['label'] ?>')"
+                                <?= jsIslem('hapTiklandi', [(int)$item['id'], $item['clean_title'], paraFormat($item['price'], $item['currency']), $item['label']]) ?>
                                 title="<?= htmlspecialchars($item['title']) ?> (<?= $item['label'] ?>): <?= paraFormat($item['price'], $item['currency']) ?>">
                                 <div class="min-w-0 flex-1 truncate pr-1">
                                     <div class="font-bold truncate"><?= htmlspecialchars($item['title']) ?></div>
                                     <div class="opacity-80"><?= paraFormat($item['price'], $item['currency']) ?></div>
                                 </div>
                                 <button type="button" 
-                                    onclick="event.stopPropagation(); odendiIsaretle(<?= $item['id'] ?>, '<?= htmlspecialchars(addslashes($item['clean_title'])) ?>')" 
+                                    <?= jsIslem('odendiIsaretle', [(int)$item['id'], $item['clean_title']]) ?> 
                                     class="flex-shrink-0 px-1 py-0.5 text-[9px] font-bold bg-emerald-500 hover:bg-emerald-600 text-white rounded transition shadow-sm" 
                                     title="Ödendi olarak işaretle ve bir sonraki döneme ötele">
                                     ✓
@@ -312,10 +312,10 @@ if ($sonrakiAy > 12) { $sonrakiAy = 1; $sonrakiYil++; }
 
 </div>
 
-<script>
+<script nonce="<?= cspNonce() ?>">
     function hapTiklandi(id, baslik, tutar, label) {
         Swal.fire({
-            title: baslik,
+            titleText: baslik,
             html: `
                 <div class="text-sm text-slate-500 dark:text-slate-400 mt-2">
                     <div class="text-xl font-black text-slate-900 dark:text-white mb-1">${tutar}</div>
@@ -384,7 +384,7 @@ if ($sonrakiAy > 12) { $sonrakiAy = 1; $sonrakiYil++; }
                         });
                     }
                 })
-                .catch(() => Swal.fire('Hata', 'Sunucu ile bağlantı kurulamadı.', 'error'));
+                .catch(() => Swal.fire({ titleText: 'Hata', text: 'Sunucu ile bağlantı kurulamadı.', icon: 'error' }));
             }
         });
     }

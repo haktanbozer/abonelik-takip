@@ -9,28 +9,20 @@ ini_set('default_charset', 'UTF-8');
 if (function_exists('mb_internal_encoding')) {
     mb_internal_encoding('UTF-8');
 }
-if (!ob_get_level()) {
-    ob_start();
-}
+require_once __DIR__ . '/guvenlik.php';
+
+// php.ini'deki output_buffering 4096 bayt sonra başlıkları gönderir ve sonraki yönlendirmeler çalışmaz.
+// Bu yüzden her durumda sınırsız bir tampon açılır.
+ob_start();
 if (!headers_sent()) {
-    $currentScriptName = basename($_SERVER['SCRIPT_NAME'] ?? $_SERVER['PHP_SELF'] ?? '');
-    if ($currentScriptName !== 'ajax.php') {
+    if (basename($_SERVER['SCRIPT_NAME'] ?? '') !== 'ajax.php') {
         header('Content-Type: text/html; charset=UTF-8');
     }
-    header('X-Content-Type-Options: nosniff');
-    header('X-Frame-Options: SAMEORIGIN');
-    header('Referrer-Policy: strict-origin-when-cross-origin');
-    header('Permissions-Policy: camera=(), microphone=(), geolocation=()');
-
-    $isHttpsCheck = (isset($_SERVER['HTTPS']) && $_SERVER['HTTPS'] === 'on') || 
-                    (isset($_SERVER['HTTP_X_FORWARDED_PROTO']) && $_SERVER['HTTP_X_FORWARDED_PROTO'] === 'https');
-    if ($isHttpsCheck) {
-        header('Strict-Transport-Security: max-age=31536000; includeSubDomains');
-    }
+    guvenlikBasliklariGonder();
 }
 
 // 1. Kurulum Kontrolü: .env yoksa install.php'ye yönlendir
-$envFile = __DIR__ . '/.env';
+$envFile = envDosyaYolu();
 $currentScript = basename($_SERVER['PHP_SELF'] ?? '');
 
 if (!file_exists($envFile)) {
@@ -41,40 +33,7 @@ if (!file_exists($envFile)) {
     return; // install.php çalışırken db.php yüklenirse devam etmesin
 }
 
-// 2. Güvenli Oturum (Session) Yapılandırması
-$sessionDir = __DIR__ . '/sessions';
-if (!is_dir($sessionDir)) {
-    @mkdir($sessionDir, 0700, true);
-}
-if (is_writable($sessionDir)) {
-    ini_set('session.save_path', $sessionDir);
-}
-
-ini_set('session.use_strict_mode', 1);
-ini_set('session.use_only_cookies', 1);
-
-// Oturum Çerez Adını Projeye Özel Yap (Aynı domaindeki stok takip vb. projelerle çakışmayı %100 engeller)
-if (session_status() === PHP_SESSION_NONE) {
-    session_name('ABONELIK_SESSID');
-}
-
-$isHttps = (isset($_SERVER['HTTPS']) && $_SERVER['HTTPS'] === 'on') || 
-           (isset($_SERVER['HTTP_X_FORWARDED_PROTO']) && $_SERVER['HTTP_X_FORWARDED_PROTO'] === 'https');
-
-session_set_cookie_params([
-    'lifetime' => 0,
-    'path'     => '/',
-    'domain'   => '',
-    'secure'   => $isHttps,
-    'httponly' => true,
-    'samesite' => 'Lax'
-]);
-
-if (session_status() === PHP_SESSION_NONE) {
-    session_start();
-}
-
-// 3. .env Dosyasını Oku ve Ortama Yükle
+// 2. .env Dosyasını Oku ve Ortama Yükle
 function envYukle($dosya) {
     if (!file_exists($dosya)) return [];
     $satirlar = file($dosya, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES);
@@ -110,6 +69,47 @@ if (env('APP_ENV') === 'production') {
     error_reporting(E_ALL);
 }
 
+// PHP ve MySQL aynı saat dilimini kullanır (kilit süreleri, vade ve oturum karşılaştırmaları için)
+if (!@date_default_timezone_set((string)env('APP_TIMEZONE', 'Europe/Istanbul'))) {
+    date_default_timezone_set('Europe/Istanbul');
+}
+
+/** Log ve oturum klasörlerinin üst dizini (STORAGE_PATH ile web kökü dışına taşınabilir). */
+function depolamaYolu($klasor) {
+    $kok = rtrim((string)env('STORAGE_PATH', ''), '/\\') ?: __DIR__;
+    $yol = $kok . '/' . $klasor;
+    if (!is_dir($yol)) {
+        @mkdir($yol, 0750, true);
+    }
+    return $yol;
+}
+
+// 3. Güvenli Oturum (Session) Yapılandırması
+if (PHP_SAPI === 'cli') {
+    $_SESSION = [];
+} elseif (session_status() === PHP_SESSION_NONE) {
+    $sessionDir = depolamaYolu('sessions');
+    if (is_writable($sessionDir)) {
+        ini_set('session.save_path', $sessionDir);
+        // Özel klasörü sistemin temizlik görevi taramaz, süresi dolan oturumları PHP silsin
+        ini_set('session.gc_maxlifetime', '28800'); // 8 saat işlem yapılmayan oturum
+        ini_set('session.gc_probability', '1');
+        ini_set('session.gc_divisor', '100');
+    }
+    ini_set('session.use_strict_mode', '1');
+    // Oturum çerez adını projeye özel yap (aynı domaindeki diğer projelerle çakışmasın)
+    session_name('ABONELIK_SESSID');
+    session_set_cookie_params([
+        'lifetime' => 0,
+        'path'     => '/',
+        'domain'   => '',
+        'secure'   => httpsMi(),
+        'httponly' => true,
+        'samesite' => 'Lax'
+    ]);
+    session_start();
+}
+
 function env($anahtar, $varsayilan = null) {
     global $env;
     return $env[$anahtar] ?? getenv($anahtar) ?: $varsayilan;
@@ -117,13 +117,10 @@ function env($anahtar, $varsayilan = null) {
 
 // 4. Sistem Loglama
 function sistemLogla($mesaj, $seviye = 'INFO') {
-    $logDir = __DIR__ . '/logs';
-    if (!is_dir($logDir)) {
-        @mkdir($logDir, 0755, true);
-    }
-    $dosya = $logDir . '/app-' . date('Y-m') . '.log';
+    $dosya = depolamaYolu('logs') . '/app-' . date('Y-m') . '.log';
     $ip = $_SERVER['REMOTE_ADDR'] ?? 'CLI';
     $zaman = date('Y-m-d H:i:s');
+    $mesaj = str_replace(["\r", "\n"], ' ', (string)$mesaj); // sahte log satırı eklenmesini önle
     $satir = "[{$zaman}] [{$seviye}] [IP: {$ip}] {$mesaj}" . PHP_EOL;
     @file_put_contents($dosya, $satir, FILE_APPEND | LOCK_EX);
 }
@@ -140,90 +137,13 @@ try {
     $pdo = new PDO($dsn, $dbUser, $dbPass, [
         PDO::ATTR_ERRMODE            => PDO::ERRMODE_EXCEPTION,
         PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
-        PDO::ATTR_EMULATE_PREPARES   => false,
-        PDO::MYSQL_ATTR_INIT_COMMAND => "SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci"
+        PDO::ATTR_EMULATE_PREPARES   => false
     ]);
+    $pdo->exec("SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci, time_zone = '" . date('P') . "'");
 
-    // 5.1. Şema ve Migration Yönetimi (Performanslı ve merkezi schema_migrations sistemi)
-    if (file_exists(__DIR__ . '/migrations.php')) {
-        if (empty($_SESSION['_abonelik_schema_version']) || $_SESSION['_abonelik_schema_version'] < 20) {
-            require_once __DIR__ . '/migrations.php';
-            if (function_exists('semaGuncelle')) {
-                semaGuncelle($pdo);
-            }
-        }
-    }
-
-    // 5.2. categories.type ENUM kısıtlamasını kaldır ve Vergi türüyle senkronize et
-    try {
-        // ENUM kısıtlamasını kaldırarak VARCHAR(50) yap (yoksa 'tax' veya özel türler kaydedilemez)
-        $pdo->exec("ALTER TABLE `categories` MODIFY COLUMN `type` VARCHAR(50) NOT NULL DEFAULT 'general'");
-
-        // category_types tablosunda 'tax' türünün tanımlı olduğundan emin ol
-        $pdo->exec("
-            CREATE TABLE IF NOT EXISTS `category_types` (
-                `type_key` VARCHAR(50) NOT NULL PRIMARY KEY,
-                `name` VARCHAR(100) NOT NULL,
-                `icon` VARCHAR(10) DEFAULT '📌',
-                `badge_color` VARCHAR(50) DEFAULT 'blue',
-                `sort_order` INT DEFAULT 0,
-                `updated_at` DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
-            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-        ");
-        $pdo->exec("
-            INSERT INTO `category_types` (`type_key`, `name`, `icon`, `badge_color`, `sort_order`) 
-            VALUES ('tax', 'Vergi', '💰', 'rose', 8)
-            ON DUPLICATE KEY UPDATE `name` = 'Vergi', `icon` = '💰', `badge_color` = 'rose'
-        ");
-
-        // Eğer veritabanında 'vergi' adında ayrı bir tür anahtarı açılmışsa, onu da 'tax' ile birleştir
-        $pdo->exec("UPDATE `categories` SET `type` = 'tax' WHERE `type` = 'vergi'");
-        $pdo->exec("DELETE FROM `category_types` WHERE `type_key` = 'vergi'");
-
-        // Vergi / Maliye / GSS isimli kategorileri 'tax' türüne bağla (Motorlu Taşıtlar Vergisi araç grubunda kalmalı)
-        $pdo->exec("
-            UPDATE `categories` 
-            SET `type` = 'tax' 
-            WHERE (LOWER(`name`) LIKE '%vergi%' OR LOWER(`slug`) LIKE '%vergi%' OR LOWER(`name`) LIKE '%maliye%' OR `name` = 'GSS' OR LOWER(`slug`) = 'gss')
-              AND LOWER(`name`) NOT LIKE '%motorlu%' AND LOWER(`slug`) NOT LIKE '%motorlu%' AND LOWER(`slug`) NOT LIKE '%mtv%'
-        ");
-
-        // Motorlu Taşıtlar Vergisi (MTV) kategorisini 'vehicle' (Araç) grubuna geri al
-        $pdo->exec("
-            UPDATE `categories` 
-            SET `type` = 'vehicle' 
-            WHERE LOWER(`name`) LIKE '%motorlu%' OR LOWER(`slug`) LIKE '%motorlu%' OR LOWER(`slug`) LIKE '%mtv%'
-        ");
-
-        // Varsa boş veya geçersiz türleri general yap
-        $pdo->exec("UPDATE `categories` SET `type` = 'general' WHERE `type` = '' OR `type` IS NULL");
-
-        // Vergi adlı mekanın ikonunu 'tax' olarak güncelle
-        $pdo->exec("
-            UPDATE `locations` 
-            SET `icon` = 'tax' 
-            WHERE (LOWER(`name`) LIKE '%vergi%' OR LOWER(`name`) LIKE '%tax%') 
-              AND (`icon` = 'chart' OR `icon` = 'home' OR `icon` = '' OR `icon` IS NULL)
-        ");
-
-        // Fiyat ve zam geçmişi takip tablosu
-        $pdo->exec("
-            CREATE TABLE IF NOT EXISTS `subscription_price_history` (
-                `id` INT AUTO_INCREMENT PRIMARY KEY,
-                `subscription_id` INT NOT NULL,
-                `user_id` INT NOT NULL,
-                `old_price` DECIMAL(10, 2) NOT NULL,
-                `new_price` DECIMAL(10, 2) NOT NULL,
-                `percentage_change` DECIMAL(6, 2) NOT NULL DEFAULT 0.00,
-                `currency` VARCHAR(5) NOT NULL DEFAULT 'TRY',
-                `notes` VARCHAR(255) NULL,
-                `changed_at` DATETIME DEFAULT CURRENT_TIMESTAMP,
-                INDEX `idx_sph_sub` (`subscription_id`),
-                INDEX `idx_sph_user` (`user_id`),
-                INDEX `idx_sph_date` (`changed_at`)
-            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-        ");
-    } catch (Exception $e) {}
+    // 5.1. Şema ve Migration Yönetimi: bekleyen sürüm varsa yalnızca bir kez çalışır
+    require_once __DIR__ . '/migrations.php';
+    semaGuncelle($pdo);
 } catch (\PDOException $e) {
     sistemLogla("Veritabanı Bağlantı Hatası: " . $e->getMessage(), 'CRITICAL');
     if (!headers_sent()) {
@@ -235,15 +155,24 @@ try {
 }
 
 // 6. CSRF Koruması
-if (empty($_SESSION['csrf_token'])) {
+if (PHP_SAPI !== 'cli' && empty($_SESSION['csrf_token'])) {
     $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
 }
 
+function csrfGecerliMi($token) {
+    return is_string($token) && $token !== '' && !empty($_SESSION['csrf_token'])
+        && hash_equals($_SESSION['csrf_token'], $token);
+}
+
 function csrfKontrol($token) {
-    if (!isset($_SESSION['csrf_token']) || empty($token) || !hash_equals($_SESSION['csrf_token'], $token)) {
+    if (!csrfGecerliMi($token)) {
         sistemLogla("CSRF Doğrulama Hatası! IP: " . ($_SERVER['REMOTE_ADDR'] ?? 'Bilinmiyor'), 'SECURITY');
+        $mesaj = "Güvenlik Hatası: Geçersiz veya süresi dolmuş form oturumu (CSRF). Sayfayı yenileyip tekrar deneyin.";
+        if (function_exists('jsonYanit')) {
+            jsonYanit(['success' => false, 'message' => $mesaj], 403);
+        }
         http_response_code(403);
-        die("Güvenlik Hatası: Geçersiz veya süresi dolmuş form oturumu (CSRF). Sayfayı yenileyip tekrar deneyin.");
+        die($mesaj);
     }
 }
 
@@ -252,47 +181,72 @@ function csrfAlaniniEkle() {
 }
 
 // 7. Kullanıcı Doğrulama ve Güvenlik
-function girisKontrol() {
+function oturumuKapat() {
+    $_SESSION = [];
+    if (ini_get("session.use_cookies") && !headers_sent()) {
+        $params = session_get_cookie_params();
+        setcookie(session_name(), '', time() - 42000,
+            $params["path"], $params["domain"],
+            $params["secure"], $params["httponly"]
+        );
+    }
+    if (session_status() === PHP_SESSION_ACTIVE) {
+        session_destroy();
+    }
+}
+
+/**
+ * Oturumu veritabanıyla karşılaştırır; rol ve durum her istekte güncellenir.
+ * Sayfalar ve AJAX aynı kontrolü kullanır.
+ *
+ * @return string Geçerliyse '', değilse neden: 'login' | 'deleted' | 'inactive' | 'session_expired' | 'error'
+ */
+function oturumDogrula() {
     global $pdo;
+    static $sonuc = null;
+    if ($sonuc !== null) {
+        return $sonuc;
+    }
     if (!isset($_SESSION['user_id'])) {
-        header("Location: login.php");
-        exit;
+        return $sonuc = 'login';
     }
     try {
         $stmt = $pdo->prepare("SELECT id, username, email, full_name, role, status, password_changed_at FROM users WHERE id = ?");
         $stmt->execute([$_SESSION['user_id']]);
         $kullanici = $stmt->fetch();
-        if (!$kullanici || $kullanici['status'] === 'inactive') {
-            session_destroy();
-            header("Location: login.php?msg=" . (!$kullanici ? 'deleted' : 'inactive'));
-            exit;
-        }
-
-        // Şifre Değişimi Kontrolü: password_changed_at > login_time ise diğer oturumları derhal düşür
-        if (!empty($kullanici['password_changed_at'])) {
-            $passChangedTs = strtotime($kullanici['password_changed_at']);
-            $loginTimeTs = (int)($_SESSION['login_time'] ?? 0);
-            if ($passChangedTs > $loginTimeTs) {
-                sistemLogla("Şifre Değişimi Nedeniyle Oturum Düşürüldü: {$kullanici['username']} (ID: {$kullanici['id']})", 'SECURITY');
-                $_SESSION = [];
-                if (ini_get("session.use_cookies")) {
-                    $params = session_get_cookie_params();
-                    setcookie(session_name(), '', time() - 42000,
-                        $params["path"], $params["domain"],
-                        $params["secure"], $params["httponly"]
-                    );
-                }
-                session_destroy();
-                header("Location: login.php?msg=session_expired");
-                exit;
-            }
-        }
-
-        $_SESSION['user_data'] = $kullanici;
-        $_SESSION['role'] = $kullanici['role'] ?? 'USER';
     } catch (PDOException $e) {
         sistemLogla("Kullanıcı Doğrulama Hatası: " . $e->getMessage(), 'ERROR');
+        return $sonuc = 'error';
     }
+
+    if (!$kullanici) {
+        $sonuc = 'deleted';
+    } elseif ($kullanici['status'] === 'inactive') {
+        $sonuc = 'inactive';
+    } elseif (!empty($kullanici['password_changed_at'])
+        && strtotime($kullanici['password_changed_at']) > (int)($_SESSION['login_time'] ?? 0)) {
+        // Şifre, bu oturum açıldıktan sonra değişmiş
+        sistemLogla("Şifre Değişimi Nedeniyle Oturum Düşürüldü: {$kullanici['username']} (ID: {$kullanici['id']})", 'SECURITY');
+        $sonuc = 'session_expired';
+    } else {
+        $_SESSION['user_data'] = $kullanici;
+        $_SESSION['role'] = $kullanici['role'] ?? 'USER';
+        return $sonuc = '';
+    }
+    oturumuKapat();
+    return $sonuc;
+}
+
+function girisKontrol() {
+    $durum = oturumDogrula();
+    if ($durum === '') {
+        return;
+    }
+    if ($durum === 'error') {
+        http_response_code(503);
+        die('Oturumunuz şu anda doğrulanamıyor. Lütfen biraz sonra tekrar deneyin.');
+    }
+    guvenliYonlendir('login.php' . ($durum === 'login' ? '' : '?msg=' . $durum));
 }
 
 function adminKontrol() {
@@ -311,35 +265,61 @@ function guvenliYonlendir($url) {
         header("Location: " . $url);
         exit;
     }
-    echo '<script>window.location.replace(' . json_encode($url) . ');</script>';
+    echo '<script nonce="' . cspNonce() . '">window.location.replace(' . json_encode($url, JSON_HEX_TAG) . ');</script>';
     echo '<noscript><meta http-equiv="refresh" content="0;url=' . htmlspecialchars($url, ENT_QUOTES, 'UTF-8') . '"></noscript>';
     exit;
 }
 
 // 8. AES-256 Şifreleme / Çözme Yardımcıları (Kullanıcı Adı & Şifre Saklama)
+const SIFRE_GCM_ONEK = 'gcm1:';
+
 function sifrelemeAnahtariAl($legacy = false) {
-    $secret = env('APP_SECRET_KEY', 'default_secret_key_32_characters');
-    $salt   = env('MASTER_SALT', 'default_salt_string');
-    if ($legacy) {
-        return hash('sha256', $secret . $salt, true);
+    static $anahtarlar = [];
+    $tur = $legacy ? 'legacy' : 'pbkdf2';
+    if (!isset($anahtarlar[$tur])) {
+        // Sabit değerler yalnızca anahtarsız eski kurulumların kayıtlarını okuyabilmek içindir; bkz. sifrele()
+        $secret = env('APP_SECRET_KEY', 'default_secret_key_32_characters');
+        $salt   = env('MASTER_SALT', 'default_salt_string');
+        $anahtarlar[$tur] = $legacy
+            ? hash('sha256', $secret . $salt, true)
+            : hash_pbkdf2('sha256', $secret, $salt, 10000, 32, true);
     }
-    // PBKDF2 ile 10.000 iterasyonlu endüstri standardı KDF anahtar türetimi
-    return hash_pbkdf2('sha256', $secret, $salt, 10000, 32, true);
+    return $anahtarlar[$tur];
 }
 
+/** AES-256-GCM ile şifreler (değiştirilmiş veri çözülürken fark edilir). */
 function sifrele($duzMetin) {
-    if (empty($duzMetin)) return ['encrypted' => null, 'iv' => null];
-    $anahtar = sifrelemeAnahtariAl();
-    $iv = random_bytes(16);
-    $sifreli = openssl_encrypt($duzMetin, 'AES-256-CBC', $anahtar, 0, $iv);
+    $duzMetin = (string)$duzMetin;
+    if ($duzMetin === '') return ['encrypted' => null, 'iv' => null];
+    if (!env('APP_SECRET_KEY') || !env('MASTER_SALT')) {
+        throw new RuntimeException('.env içinde APP_SECRET_KEY ve MASTER_SALT tanımlı değil; şifre kaydedilemez.');
+    }
+    $iv = random_bytes(12);
+    $etiket = '';
+    $sifreli = openssl_encrypt($duzMetin, 'aes-256-gcm', sifrelemeAnahtariAl(), OPENSSL_RAW_DATA, $iv, $etiket);
+    if ($sifreli === false) {
+        throw new RuntimeException('Şifreleme başarısız oldu.');
+    }
     return [
-        'encrypted' => base64_encode($sifreli),
+        'encrypted' => SIFRE_GCM_ONEK . base64_encode($sifreli . $etiket),
         'iv'        => base64_encode($iv)
     ];
 }
 
 function sifreCoz($sifreliMetin, $iv) {
     if (empty($sifreliMetin) || empty($iv)) return '';
+    if (str_starts_with($sifreliMetin, SIFRE_GCM_ONEK)) {
+        $ham = (string)base64_decode(substr($sifreliMetin, strlen(SIFRE_GCM_ONEK)), true);
+        $hamIv = (string)base64_decode($iv, true);
+        if (strlen($ham) <= 16 || strlen($hamIv) !== 12) return '';
+        $plain = openssl_decrypt(substr($ham, 0, -16), 'aes-256-gcm', sifrelemeAnahtariAl(), OPENSSL_RAW_DATA, $hamIv, substr($ham, -16));
+        return $plain === false ? '' : $plain;
+    }
+    return sifreCozEski($sifreliMetin, $iv);
+}
+
+/** Önceki sürümlerin AES-256-CBC kayıtlarını çözer. */
+function sifreCozEski($sifreliMetin, $iv) {
     $decodedSifreli = base64_decode($sifreliMetin, true);
     $decodedIv = base64_decode($iv, true);
     if ($decodedSifreli === false || $decodedIv === false || strlen($decodedIv) !== 16) {
@@ -549,8 +529,28 @@ function paraFormat($tutar, $paraBirimi = 'TRY') {
         'EUR' => '€',
         'GBP' => '£'
     ];
-    $sembol = $semboller[$paraBirimi] ?? $paraBirimi;
+    $sembol = $semboller[$paraBirimi] ?? preg_replace('/[^A-Za-z]/', '', (string)$paraBirimi);
     return number_format((float)$tutar, 2, ',', '.') . ' ' . $sembol;
+}
+
+/** Ödeme periyodunun bir yılda kaç kez tekrarlandığı */
+function yillikOdemeSayisi($periyot) {
+    $sayilar = ['annual' => 1, 'semi_annual' => 2, 'quarterly' => 4, 'one_time' => 0];
+    return $sayilar[$periyot] ?? 12;
+}
+
+/**
+ * subscriptions tablosundaki bir tutarı aylığa çeviren SQL ifadesi.
+ * Sorguda s (subscriptions), c (categories) ve ins (subscription_insurance_details) takma adları bulunmalıdır.
+ */
+function aylikTutarSql($kolon = 's.price', $taksitKolonu = 'ins.installment_amount') {
+    return "CASE
+        WHEN c.type = 'insurance' AND ins.payment_type = 'installment' AND COALESCE(ins.installment_amount, 0) > 0 THEN {$taksitKolonu}
+        WHEN s.billing_cycle = 'annual' THEN {$kolon} / 12
+        WHEN s.billing_cycle = 'quarterly' THEN {$kolon} / 3
+        WHEN s.billing_cycle = 'semi_annual' THEN {$kolon} / 6
+        WHEN s.billing_cycle = 'one_time' THEN 0
+        ELSE {$kolon} END";
 }
 
 function tarihFormat($tarih, $format = 'd.m.Y') {
@@ -654,13 +654,7 @@ function tasarrufOnerileriniGetir($userId = null, $isAdmin = false, $locationId 
         while ($row = $stmtP->fetch(PDO::FETCH_ASSOC)) {
             $price = (float)$row['price'];
             $curr = $row['currency'] ?: 'TRY';
-            $mult = match($row['billing_cycle']) {
-                'annual' => 1,
-                'quarterly' => 4,
-                'semi_annual' => 2,
-                'one_time' => 0,
-                default => 12
-            };
+            $mult = yillikOdemeSayisi($row['billing_cycle']);
             $annualSavings = $price * $mult;
             if ($annualSavings > 0) {
                 $savingsByCurrency[$curr] = ($savingsByCurrency[$curr] ?? 0) + $annualSavings;
@@ -699,13 +693,7 @@ function tasarrufOnerileriniGetir($userId = null, $isAdmin = false, $locationId 
         while ($row = $stmtT->fetch(PDO::FETCH_ASSOC)) {
             $price = (float)$row['price'];
             $curr = $row['currency'] ?: 'TRY';
-            $mult = match($row['billing_cycle']) {
-                'annual' => 1,
-                'quarterly' => 4,
-                'semi_annual' => 2,
-                'one_time' => 0,
-                default => 12
-            };
+            $mult = yillikOdemeSayisi($row['billing_cycle']);
             $annualSavings = $price * $mult;
             $gunFarki = (int)$row['gun_farki'];
             $sureMetin = ($gunFarki < 0) ? abs($gunFarki) . ' gün önce doldu' : ($gunFarki === 0 ? 'bugün doluyor' : $gunFarki . ' gün kaldı');
@@ -784,11 +772,101 @@ function tasarrufOnerileriniGetir($userId = null, $isAdmin = false, $locationId 
     ];
 }
 
-// 11. CSP NONCE
-if (!isset($cspNonce)) {
-    try {
-        $cspNonce = bin2hex(random_bytes(16));
-    } catch (Exception $e) {
-        $cspNonce = bin2hex(openssl_random_pseudo_bytes(16));
+// 10.7. Form girdisi yardımcıları
+function secenekDogrula($deger, array $izinliler, $varsayilan) {
+    return in_array($deger, $izinliler, true) ? $deger : $varsayilan;
+}
+
+/** Yalnızca http/https adreslerini kabul eder; javascript: gibi adresler için boş döner. */
+function guvenliUrl($url) {
+    $url = trim((string)$url);
+    if ($url === '') return '';
+    if (!preg_match('#^[a-z][a-z0-9+.\-]*:#i', $url)) {
+        $url = 'https://' . ltrim($url, '/');
+    }
+    return preg_match('#^https?://[^\s/]#i', $url) ? $url : '';
+}
+
+/** Düğmeyi assets/app.js üzerinden bir sayfa fonksiyonuna bağlayan öznitelikler (satır içi onclick yerine) */
+function jsIslem($fonksiyon, array $parametreler = []) {
+    return 'data-islem="' . htmlspecialchars($fonksiyon, ENT_QUOTES, 'UTF-8') . '" data-parametre="'
+        . htmlspecialchars(json_encode($parametreler, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE), ENT_QUOTES, 'UTF-8') . '"';
+}
+
+/** JavaScript şablon dizesi (`...`) içindeki HTML'e güvenle yazılacak metin */
+function jsSablonMetni($metin) {
+    return str_replace(['\\', '`', '$'], ['&#92;', '&#96;', '&#36;'], htmlspecialchars((string)$metin, ENT_QUOTES, 'UTF-8'));
+}
+
+/**
+ * Formdan gelen poliçe/fatura belgesini kaydeder.
+ * @return array|null ['file' => ..., 'name' => ...]; dosya seçilmediyse null
+ * @throws RuntimeException Kullanıcıya gösterilebilir hata mesajıyla
+ */
+function belgeYukle($dosya) {
+    if (!is_array($dosya) || !is_int($dosya['error'] ?? null) || $dosya['error'] === UPLOAD_ERR_NO_FILE) {
+        return null;
+    }
+    if (in_array($dosya['error'], [UPLOAD_ERR_INI_SIZE, UPLOAD_ERR_FORM_SIZE], true) || $dosya['size'] > 10 * 1024 * 1024) {
+        throw new RuntimeException('Yüklenen poliçe/sözleşme dosyası izin verilen boyutu (en fazla 10 MB) aşıyor.');
+    }
+    if ($dosya['error'] !== UPLOAD_ERR_OK) {
+        throw new RuntimeException('Belge yüklenemedi. Lütfen tekrar deneyin.');
+    }
+    $uzanti = strtolower(pathinfo($dosya['name'], PATHINFO_EXTENSION));
+    $mime = (new finfo(FILEINFO_MIME_TYPE))->file($dosya['tmp_name']);
+    if (!in_array($uzanti, ['pdf', 'jpg', 'jpeg', 'png', 'webp'], true)
+        || !in_array($mime, ['application/pdf', 'image/jpeg', 'image/png', 'image/webp'], true)) {
+        throw new RuntimeException('Yalnızca PDF, JPG, PNG ve WEBP formatında poliçe veya sözleşme belgeleri yüklenebilir.');
+    }
+    $ad = 'uploads/documents/doc_' . time() . '_' . bin2hex(random_bytes(8)) . '.' . $uzanti;
+    if (!is_dir(__DIR__ . '/uploads/documents')) {
+        guvenlikDosyalariniOlustur();
+    }
+    if (!move_uploaded_file($dosya['tmp_name'], __DIR__ . '/' . $ad)) {
+        throw new RuntimeException('Belge sunucuya kaydedilirken bir hata oluştu.');
+    }
+    return ['file' => $ad, 'name' => mb_substr($dosya['name'], 0, 255)];
+}
+
+function belgeSil($dosya) {
+    if (!empty($dosya)) {
+        $yol = realpath(__DIR__ . '/' . ltrim($dosya, '/\\'));
+        $kok = realpath(__DIR__ . '/uploads/documents');
+        if ($yol && $kok && strpos($yol, $kok . DIRECTORY_SEPARATOR) === 0) {
+            @unlink($yol);
+        }
     }
 }
+
+/**
+ * Kredi kartını veya banka hesabını siler ve aboneliklerdeki bağlantısını kaldırır.
+ * Kayıt kullanıcıya ait değilse hiçbir şeyi değiştirmez ve false döner.
+ */
+function odemeAraciSil($tur, $id, $userId, $isAdmin = false) {
+    global $pdo;
+    list($tablo, $kolon) = $tur === 'credit_card'
+        ? ['credit_cards', 'credit_card_id']
+        : ['payment_methods', 'payment_method_id'];
+
+    $pdo->beginTransaction();
+    try {
+        $del = $pdo->prepare("DELETE FROM {$tablo} WHERE id = ?" . ($isAdmin ? '' : ' AND user_id = ?'));
+        $del->execute($isAdmin ? [$id] : [$id, $userId]);
+        $silindi = $del->rowCount() > 0;
+        if ($silindi) {
+            $pdo->prepare("UPDATE subscriptions SET {$kolon} = NULL WHERE {$kolon} = ?")->execute([$id]);
+        }
+        $pdo->commit();
+    } catch (Exception $e) {
+        $pdo->rollBack();
+        throw $e;
+    }
+    if (!$silindi) {
+        sistemLogla("Yetkisiz ödeme aracı silme girişimi engellendi: {$tablo} ID {$id}, User ID {$userId}", 'SECURITY');
+    }
+    return $silindi;
+}
+
+// 11. CSP NONCE
+$cspNonce = cspNonce();
