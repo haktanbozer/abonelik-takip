@@ -27,8 +27,8 @@ function odemeTarihiOku($deger) {
     return ($tarih && $tarih->format('Y-m-d') === $deger && $deger >= '2000-01-01' && $deger <= date('Y-m-d')) ? $deger : null;
 }
 
-/** Kullanıcının ödeme işleyebileceği aboneliği (sahibi, ödeyeni veya yönetici) getirir. */
-function odemeAboneligi($subId, $userId, $isAdmin, $kilitle = false) {
+/** Ödeme hesaplarında gereken alanlarla abonelikleri getirir. $kosul: "s.id = ?" gibi SQL koşulu. */
+function odemeAbonelikleri($kosul, array $parametreler, $kilitle = false) {
     global $pdo;
     $stmt = $pdo->prepare("
         SELECT s.id, s.title, s.price, s.currency, s.billing_cycle, s.next_payment_date,
@@ -36,7 +36,7 @@ function odemeAboneligi($subId, $userId, $isAdmin, $kilitle = false) {
                u.due_day as util_due_day, bes.payment_day as bes_due_day,
                c.name as category_name, c.type as category_type,
                ins.payment_type as ins_payment_type, ins.installment_amount as ins_installment_amount,
-               ins.policy_start_date as ins_start_date,
+               ins.policy_start_date as ins_start_date, ins.policy_end_date as ins_end_date,
                cc.bank_name as cc_bank_name, cc.card_name as cc_card_name, cc.card_last_4 as cc_card_last_4,
                pm.title as pm_title
         FROM subscriptions s
@@ -46,17 +46,23 @@ function odemeAboneligi($subId, $userId, $isAdmin, $kilitle = false) {
         LEFT JOIN subscription_insurance_details ins ON s.id = ins.subscription_id
         LEFT JOIN credit_cards cc ON s.credit_card_id = cc.id
         LEFT JOIN payment_methods pm ON s.payment_method_id = pm.id
-        WHERE s.id = ?" . ($isAdmin ? '' : ' AND (s.user_id = ? OR s.payer_user_id = ?)')
-        . ($kilitle ? ' FOR UPDATE' : ''));
-    $stmt->execute($isAdmin ? [$subId] : [$subId, $userId, $userId]);
-    $sub = $stmt->fetch();
-    if (!$sub) {
-        return null;
+        WHERE {$kosul}" . ($kilitle ? ' FOR UPDATE' : ''));
+    $stmt->execute($parametreler);
+    $abonelikler = $stmt->fetchAll();
+    foreach ($abonelikler as &$sub) {
+        $sub['taksitli'] = $sub['category_type'] === 'insurance' && $sub['ins_payment_type'] === 'installment';
+        $sub['tek_seferlik'] = !$sub['taksitli'] && $sub['billing_cycle'] === 'one_time';
+        $sub['tutar'] = ($sub['taksitli'] && $sub['ins_installment_amount'] > 0) ? (float)$sub['ins_installment_amount'] : (float)$sub['price'];
     }
-    $sub['taksitli'] = $sub['category_type'] === 'insurance' && $sub['ins_payment_type'] === 'installment';
-    $sub['tek_seferlik'] = !$sub['taksitli'] && $sub['billing_cycle'] === 'one_time';
-    $sub['tutar'] = ($sub['taksitli'] && $sub['ins_installment_amount'] > 0) ? (float)$sub['ins_installment_amount'] : (float)$sub['price'];
-    return $sub;
+    return $abonelikler;
+}
+
+/** Kullanıcının ödeme işleyebileceği aboneliği (sahibi, ödeyeni veya yönetici) getirir. */
+function odemeAboneligi($subId, $userId, $isAdmin, $kilitle = false) {
+    $sonuc = $isAdmin
+        ? odemeAbonelikleri('s.id = ?', [$subId], $kilitle)
+        : odemeAbonelikleri('s.id = ? AND (s.user_id = ? OR s.payer_user_id = ?)', [$subId, $userId, $userId], $kilitle);
+    return $sonuc[0] ?? null;
 }
 
 /** Ödenen dönemden sonraki vade; tek seferlik ödemede null. */
@@ -98,11 +104,11 @@ function odemeKaydet(array $sub, $userId, $tutar, $tarih, $belge, $donemiKapat) 
     $yeniVade = $donemiKapat ? sonrakiVade($sub) : null;
 
     $pdo->prepare("
-        INSERT INTO payments (subscription_id, title, category_name, payer_user_id, created_by, amount, currency, paid_at,
+        INSERT INTO payments (subscription_id, title, category_name, payer_user_id, created_by, amount, expected_amount, currency, paid_at,
                               closes_period, due_date, next_due_date, payment_source, receipt_file, receipt_name)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     ")->execute([
-        $sub['id'], $sub['title'], $sub['category_name'], $sub['payer_user_id'], $userId, $tutar, $sub['currency'], $tarih,
+        $sub['id'], $sub['title'], $sub['category_name'], $sub['payer_user_id'], $userId, $tutar, $sub['tutar'], $sub['currency'], $tarih,
         $donemiKapat ? 1 : 0, $donemiKapat ? $sub['next_payment_date'] : null, $yeniVade,
         $kaynak, $belge['file'] ?? null, $belge['name'] ?? null
     ]);
@@ -178,4 +184,62 @@ function odemeOrtaklariniEkle(array $odemeler) {
         $o['ortaklar'] = $harita[$o['id']] ?? [];
     }
     return $odemeler;
+}
+
+/** Bir faturanın olağan dışı sayılması için önceki ödemelerin ortalamasından en az bu kadar (%) sapması gerekir. */
+const OLAGAN_DISI_YUZDE = 25;
+
+/**
+ * Ödemeyi, aynı aboneliğin ondan önceki en çok 6 ödemesinin ortalamasıyla karşılaştırır.
+ * $gecmis: yeniden eskiye sıralı tutarlar. En az 3 önceki ödeme yoksa veya fark küçükse null döner.
+ */
+function olaganDisiFark($tutar, array $gecmis) {
+    $gecmis = array_slice(array_map('floatval', $gecmis), 0, 6);
+    if (count($gecmis) < 3) {
+        return null;
+    }
+    $ortalama = array_sum($gecmis) / count($gecmis);
+    if ($ortalama <= 0) {
+        return null;
+    }
+    $yuzde = (int)round((($tutar - $ortalama) / $ortalama) * 100);
+    return abs($yuzde) >= OLAGAN_DISI_YUZDE
+        ? ['yuzde' => $yuzde, 'ortalama' => $ortalama, 'adet' => count($gecmis)]
+        : null;
+}
+
+/** Yeni kaydedilen ödeme olağan dışıysa kullanıcıya gösterilecek cümle, değilse ''. */
+function olaganDisiUyarisi($subId, $odemeId, $tutar, $birim, $tarih) {
+    global $pdo;
+    $stmt = $pdo->prepare("SELECT amount FROM payments WHERE subscription_id = ? AND currency = ? AND id != ? AND paid_at <= ? ORDER BY paid_at DESC, id DESC LIMIT 6");
+    $stmt->execute([$subId, $birim, $odemeId, $tarih]);
+    $fark = olaganDisiFark($tutar, $stmt->fetchAll(PDO::FETCH_COLUMN));
+    if (!$fark) {
+        return '';
+    }
+    return "Bu tutar, önceki {$fark['adet']} ödemenin ortalamasından (" . paraFormat($fark['ortalama'], $birim) . ') %' . abs($fark['yuzde'])
+        . ($fark['yuzde'] > 0 ? ' yüksek.' : ' düşük.');
+}
+
+/**
+ * Aboneliklerin verilen aylardaki beklenen ödemeleri.
+ * @param string[] $aylar Y-m listesi, eskiden yeniye
+ * @return array [ay => [['title' => .., 'tutar' => ..], ...]]
+ */
+function beklenenOdemeler(array $abonelikler, array $aylar) {
+    $sonuc = array_fill_keys($aylar, []);
+    $sonAy = end($aylar);
+    foreach ($abonelikler as $sub) {
+        for ($i = 0; $i < 600 && !empty($sub['next_payment_date']); $i++) {
+            $ay = substr($sub['next_payment_date'], 0, 7);
+            if ($ay > $sonAy || ($sub['taksitli'] && !empty($sub['ins_end_date']) && $sub['next_payment_date'] > $sub['ins_end_date'])) {
+                break;
+            }
+            if (isset($sonuc[$ay])) {
+                $sonuc[$ay][] = ['title' => $sub['title'], 'tutar' => $sub['tutar']];
+            }
+            $sub['next_payment_date'] = sonrakiVade($sub);
+        }
+    }
+    return $sonuc;
 }

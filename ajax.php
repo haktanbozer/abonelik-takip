@@ -492,7 +492,11 @@ switch ($action) {
             } elseif ($sub['tek_seferlik']) {
                 $mesaj = 'Tek seferlik ödeme tamamlandı olarak işaretlendi.';
             } else {
-                $mesaj = 'Sonraki vade: ' . tarihFormat($odeme['yeni_vade']);
+                $mesaj = 'Sonraki vade: ' . tarihFormat($odeme['yeni_vade']) . '.';
+            }
+            $uyari = $donemiKapat ? olaganDisiUyarisi($subId, $odeme['id'], $tutar, $sub['currency'], $tarih) : '';
+            if ($uyari !== '') {
+                $mesaj .= ' ' . $uyari;
             }
             jsonYanit([
                 'success' => true,

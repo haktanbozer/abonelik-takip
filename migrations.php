@@ -12,7 +12,7 @@ if (!defined('HEADER_INCLUDED') && !isset($pdo)) {
 }
 
 /** Uygulanan son migration. Yeni bir migration eklendiğinde bu değer onun adıyla değiştirilmelidir. */
-const SEMA_SON_SURUM = 'v24_odeme_gecmisi';
+const SEMA_SON_SURUM = 'v25_beklenen_tutar';
 
 function semaGuncelle(PDO $pdo) {
     // Oturumda zaten doğrulanmışsa sıfır sorguyla hemen dön
@@ -508,6 +508,12 @@ function semaGuncelle(PDO $pdo) {
                         INDEX (`payment_id`)
                     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
                 ");
+            },
+            // Raporlardaki "beklenen / ödenen" farkı için aboneliğin ödeme anındaki kayıtlı tutarı
+            'v25_beklenen_tutar' => function($pdo) use ($sutunVarMi) {
+                if (!$sutunVarMi('payments', 'expected_amount')) {
+                    $pdo->exec("ALTER TABLE `payments` ADD COLUMN `expected_amount` DECIMAL(10, 2) NULL AFTER `amount`");
+                }
             }
         ];
 

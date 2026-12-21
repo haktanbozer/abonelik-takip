@@ -16,17 +16,11 @@ $ayAdi = function ($a) use ($ayIsimleri) {
     return $ayIsimleri[(int)substr($a, 5)] . ' ' . substr($a, 0, 4);
 };
 
-// Üye kendi ödediklerini ve kendi aboneliklerine yapılan ödemeleri görür
+// Üye kendi ödediklerini görür (ana sayfa ve raporlarla aynı kapsam); yönetici tümünü veya seçtiği üyeyi
 $uyeFiltresi = $isAdmin ? (int)($_GET['uye'] ?? 0) : 0;
-$kosul = '';
-$kosulParam = [];
-if (!$isAdmin) {
-    $kosul = ' AND (p.payer_user_id = ? OR s.user_id = ? OR s.payer_user_id = ?)';
-    $kosulParam = [$userId, $userId, $userId];
-} elseif ($uyeFiltresi > 0) {
-    $kosul = ' AND p.payer_user_id = ?';
-    $kosulParam = [$uyeFiltresi];
-}
+$kimin = $isAdmin ? $uyeFiltresi : $userId;
+$kosul = $kimin > 0 ? ' AND p.payer_user_id = ?' : '';
+$kosulParam = $kimin > 0 ? [$kimin] : [];
 
 $odemeler = [];
 $uyeler = [];
@@ -90,6 +84,7 @@ require_once __DIR__ . '/header.php';
 ?>
 
 <div class="space-y-6">
+    <?php require __DIR__ . '/components/odeme-sekmeleri.php'; ?>
     <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 pb-4 border-b border-slate-200 dark:border-slate-800">
         <div>
             <h1 class="text-2xl font-bold text-slate-900 dark:text-white tracking-tight">Ödeme Geçmişi</h1>

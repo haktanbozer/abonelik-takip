@@ -199,4 +199,46 @@
             window.toggleCardInputs(e.target.value);
         }
     });
+
+    // Grafik ipuçları: data-ipucu = {baslik, satirlar: [[renk sınıfı, ad, değer], ...]}
+    var ipucu = null;
+    function ipucuGoster(el) {
+        var veri = JSON.parse(el.getAttribute('data-ipucu'));
+        if (!ipucu) {
+            ipucu = document.createElement('div');
+            ipucu.setAttribute('role', 'tooltip');
+            ipucu.className = 'fixed z-50 pointer-events-none px-3 py-2 rounded-xl text-xs shadow-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300';
+            document.body.appendChild(ipucu);
+        }
+        ipucu.textContent = '';
+        var baslik = document.createElement('div');
+        baslik.textContent = veri.baslik;
+        ipucu.appendChild(baslik);
+        veri.satirlar.forEach(function (s) {
+            var satir = document.createElement('div');
+            satir.className = 'flex items-center gap-2 mt-1';
+            var renk = document.createElement('span');
+            renk.className = 'inline-block w-3 h-0.5 ' + s[0];
+            var deger = document.createElement('b');
+            deger.className = 'text-slate-900 dark:text-white';
+            deger.textContent = s[2];
+            var ad = document.createElement('span');
+            ad.textContent = s[1];
+            satir.append(renk, deger, ad);
+            ipucu.appendChild(satir);
+        });
+        ipucu.style.display = 'block';
+        var k = el.getBoundingClientRect(), g = ipucu.offsetWidth, y = ipucu.offsetHeight;
+        ipucu.style.left = Math.max(8, Math.min(window.innerWidth - g - 8, k.left + k.width / 2 - g / 2)) + 'px';
+        ipucu.style.top = Math.max(8, k.top - y - 6) + 'px';
+    }
+    function ipucuGizle() { if (ipucu) ipucu.style.display = 'none'; }
+    ['pointerover', 'focusin'].forEach(function (olay) {
+        document.addEventListener(olay, function (e) {
+            var el = e.target.closest && e.target.closest('[data-ipucu]');
+            if (el) ipucuGoster(el); else ipucuGizle();
+        });
+    });
+    document.addEventListener('focusout', ipucuGizle);
+    window.addEventListener('scroll', ipucuGizle, { passive: true });
 })();

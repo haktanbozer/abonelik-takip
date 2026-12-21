@@ -130,7 +130,7 @@ try {
                     <a href="fatura-takvimi.php" class="px-2.5 py-1.5 rounded-lg transition <?= $activePage === 'fatura-takvimi.php' ? 'bg-blue-600 text-white font-semibold shadow-sm' : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800' ?>">
                         Takvim
                     </a>
-                    <a href="odeme-gecmisi.php" class="px-2.5 py-1.5 rounded-lg transition <?= $activePage === 'odeme-gecmisi.php' ? 'bg-blue-600 text-white font-semibold shadow-sm' : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800' ?>">
+                    <a href="odeme-gecmisi.php" class="px-2.5 py-1.5 rounded-lg transition <?= in_array($activePage, ['odeme-gecmisi.php', 'raporlar.php'], true) ? 'bg-blue-600 text-white font-semibold shadow-sm' : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800' ?>">
                         Ödemeler
                     </a>
                     <a href="kredi-kartlari.php" class="px-2.5 py-1.5 rounded-lg transition <?= $activePage === 'kredi-kartlari.php' ? 'bg-blue-600 text-white font-semibold shadow-sm' : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800' ?>">

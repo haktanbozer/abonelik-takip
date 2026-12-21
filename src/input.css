@@ -13,3 +13,11 @@
 }
 
 @custom-variant dark (&:where(.dark, .dark *));
+
+/* Grafik renkleri: açık ve koyu zeminde ayrı ayrı doğrulanmış tonlar */
+:root { --viz-1: #257de0; --viz-soluk: #94a3b8; }
+.dark { --viz-1: #338ced; --viz-soluk: #64748b; }
+.viz-1 { background-color: var(--viz-1); }
+.viz-soluk { background-color: var(--viz-soluk); }
+[data-ipucu]:hover .viz-1, [data-ipucu]:focus .viz-1,
+[data-ipucu]:hover .viz-soluk, [data-ipucu]:focus .viz-soluk { filter: brightness(1.15); }

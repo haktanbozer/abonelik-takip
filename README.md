@@ -90,6 +90,7 @@ Hem dijital platformlarınızı (Netflix, Spotify, ChatGPT vb.), hem ev faturala
 * "Ödendi" işaretlenirken gerçek tutar, ödeme tarihi ve isteğe bağlı dekont kaydedilir; yanlış işaretleme geri alınabilir.
 * Aylık toplam, önceki ayla karşılaştırma ve kategori dağılımı gösterilir. Eski ödemeler elle eklenebilir.
 * Ortak masraflarda kimin hangi dönem payını ödediği ayrı ayrı tutulur.
+* **Raporlar (`raporlar.php`):** Aylık harcama grafiği ve geçen yılla karşılaştırma, bu ay beklenen/ödenen, kategori ve kişi dağılımı, olağan dışı faturalar ve önümüzdeki 12 ayın beklenen ödemeleri.
 
 ### 13. 🤖 Otomatik Bildirim Motoru (`cron-mail.php`)
 * cPanel veya Linux crontab üzerinden her sabah arka planda otomatik çalışır.
@@ -202,7 +203,7 @@ abonelik-takip/
 ├── nginx.conf.example      # Nginx için eşdeğer erişim kuralları
 ├── guvenlik.php            # Güvenlik başlıkları (CSP), PHP uyumluluğu ve koruma dosyaları
 ├── db.php                  # Veritabanı bağlantısı ve çekirdek fonksiyonlar
-├── migrations.php          # Otomatik versiyon ve şema göç yöneticisi (v1..v24)
+├── migrations.php          # Otomatik versiyon ve şema göç yöneticisi (v1..v25)
 ├── header.php              # Navigasyon, acil bildirimler ve CSP başlıkları
 ├── footer.php              # Sayfa altlığı, tema yöneticisi ve scriptler
 ├── sidebar.php             # Yönetim yan menüsü
@@ -213,6 +214,7 @@ abonelik-takip/
 ├── abonelik-detay.php      # Abonelik detay sayfası ve Master PIN çözücü
 ├── odeme.php               # Ödeme kaydetme, vade hesaplama ve geri alma fonksiyonları
 ├── odeme-gecmisi.php       # Aylık ödeme geçmişi
+├── raporlar.php            # Harcama raporları ve 12 aylık öngörü
 ├── fatura-takvimi.php      # İnteraktif aylık nakit akışı takvimi
 ├── kredi-kartlari.php      # Kredi kartları ve banka hesapları yönetimi
 ├── secim.php               # Aktif portföy/alan/kart hızlı geçiş ekranı
