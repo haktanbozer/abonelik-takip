@@ -22,7 +22,7 @@ esit('son migration uygulanır', '1', deger('SELECT COUNT(*) FROM schema_migrati
 
 // Eski sürümden gelen kurulum: yeni tablolar ve koruma dosyaları yokken ilk istek hepsini tamamlar
 sql('DROP TABLE payments, payment_shares, remember_tokens, account_login_attempts');
-sql("DELETE FROM schema_migrations WHERE CAST(SUBSTRING(version, 2) AS UNSIGNED) > 17");
+sql("DELETE FROM schema_migrations WHERE version REGEXP '^v(1[89]|[2-9][0-9])_'");
 foreach (['', 'logs/', 'sessions/', 'uploads/documents/'] as $klasor) {
     @unlink(Ortam::$kok . "/{$klasor}.htaccess");
 }
