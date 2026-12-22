@@ -2,7 +2,7 @@
 
 [![PHP Version](https://img.shields.io/badge/PHP-7.3%20→%208.5-blue.svg)](https://www.php.net/)
 [![Database](https://img.shields.io/badge/Database-MySQL%20%7C%20MariaDB-orange.svg)](https://mariadb.org/)
-[![Styling](https://img.shields.io/badge/UI-Tailwind%20CSS%203-38bdf8.svg)](https://tailwindcss.com/)
+[![Styling](https://img.shields.io/badge/UI-Tailwind%20CSS%204-38bdf8.svg)](https://tailwindcss.com/)
 [![Encryption](https://img.shields.io/badge/Security-AES--256--GCM%20%7C%20CSP-emerald.svg)](https://owasp.org/)
 [![PWA](https://img.shields.io/badge/PWA-Ready-purple.svg)](https://web.dev/progressive-web-apps/)
 [![License](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
@@ -29,8 +29,8 @@ Hem dijital platformlarınızı (Netflix, Spotify, ChatGPT vb.), hem ev faturala
 
 ### 3. 💻 Dijital Platform & SaaS Kasası
 * **AES-256-GCM Şifreli Kasa:** Hesap şifreleri veritabanında düz metin olarak değil, OpenSSL AES-256-GCM ile şifreli tutulur. Önceki sürümlerin AES-256-CBC kayıtları okunmaya devam eder ve ilk görüntülemede yeni biçime geçirilir.
-* **Master PIN Koruması:** Dijital şifreler ekranda maskeli görünür (`••••••••`). Yalnızca Master PIN doğrulandığında geçici olarak çözülür.
-* **Master PIN Kaba Kuvvet Koruması:** 5 ardışık hatalı PIN girişinde veritabanı kilit mekanizması devreye girer.
+* **Master PIN veya Parmak İzi:** Dijital şifreler ekranda maskeli görünür (`••••••••`). Master PIN, parmak izi veya Face ID ile 15 dakikalığına açılır.
+* **Master PIN Kaba Kuvvet Koruması:** 5 hatalı denemede PIN 15 dakika kilitlenir, oturum kapatılır ve üyeye e-posta gider.
 * **Üyeler Arası Seçici Şifre Paylaşımı:** Dijital abonelik sahibi, hesap şifresini hangi üyelerin görebileceğini tek tıkla seçebilir (`subscription_access`).
 * **Ücretsiz Deneme (Free Trial) Takibi:** Deneme süresi bitmeden önce bildirim göndererek kartınızdan istenmeyen para çekilmesini önler.
 
@@ -100,6 +100,16 @@ Hem dijital platformlarınızı (Netflix, Spotify, ChatGPT vb.), hem ev faturala
 ### 14. 📱 PWA (Progressive Web App) Desteği
 * Android, iOS ve masaüstünde yerel uygulama gibi kurulabilir.
 * Service Worker ve `manifest.json` önbellek altyapısı ile çevrimdışı fallback (`offline.html`) sayfası sunar.
+* **Telefona göre arayüz:** Menü ekranın altındadır, abonelikler tarihe göre gruplu kısa liste olarak görünür, sayı alanlarında sayı klavyesi açılır.
+* Açık/koyu tema seçilmediyse cihazın ayarı izlenir.
+
+### 15. 🔑 Giriş Güvenliği (`hesap-guvenligi.php`)
+* **İki adımlı giriş:** Google Authenticator gibi uygulamalarla çalışır, 10 tek kullanımlık kurtarma kodu verir. **Yöneticiler için zorunludur**; `.env` içine `YONETICI_IKI_ADIM=false` yazılarak zorunluluk kaldırılabilir.
+* **Parmak izi / Face ID (passkey):** Şifre ve kod yazmadan giriş. HTTPS gerekir; alan adı değişirse yeniden eklenmelidir.
+* **Otomatik kilit:** Seçilen süre dokunulmazsa uygulama kilitlenir, yarım kalan form korunur.
+* **Açık oturumlar:** Cihazlar listelenir, tek tek veya topluca uzaktan kapatılır.
+* **Giriş geçmişi (`giris-gecmisi.php`):** Başarılı ve hatalı denemeler cihaz, IP ve zamanla 90 gün görünür.
+* **E-posta uyarıları:** Yeni cihazdan girişte ve şifre, PIN, e-posta, iki adımlı giriş veya passkey değişince gönderilir. E-posta değişirse eski adrese de haber gider.
 
 ---
 
@@ -110,7 +120,7 @@ Hem dijital platformlarınızı (Netflix, Spotify, ChatGPT vb.), hem ev faturala
 * **IDOR (Veri İzolasyonu):** Kullanıcılar sadece yetkili oldukları abonelikleri, mekanları ve kartları düzenleyebilir/görüntüleyebilir.
 * **CSRF Token Kalkanı:** Tüm formlar ve AJAX uç noktaları kriptografik token ile korunur.
 * **XSS & Katı CSP Politikası:** Çıktılar `htmlspecialchars` ile temizlenir; sayfalarda dinamik `nonce` tabanlı Content-Security-Policy (CSP) başlıkları uygulanır.
-* **Brute-Force Koruması:** Giriş sayfasında 5 hatalı denemede IP 15 dakika, aynı hesaba 20 hatalı denemede hesap 5 dakika kilitlenir; Master PIN için kullanıcı bazlı kilit devrededir.
+* **Brute-Force Koruması:** Giriş sayfasında 5 hatalı denemede IP 15 dakika, aynı hesaba 20 hatalı denemede hesap 5 dakika kilitlenir; Doğrulama kodunda 10 hatalı deneme kod girişini 30 dakika, Master PIN'de 5 hatalı deneme PIN'i 15 dakika kilitler.
 * **Path Traversal Koruması:** Yüklenen belgeler web erişimine kapalıdır, yalnızca yetki kontrolü yapan `belge-indir.php` üzerinden `realpath()` doğrulaması ile indirilebilir.
 
 ---
@@ -150,9 +160,10 @@ Sistemi paylaşımlı hosting (cPanel, Plesk), yerel sunucu (XAMPP, Laragon) vey
 
 ### ⬆️ Eski sürümden yükseltme
 
-Önce veritabanını ve `.env` dosyasını yedekleyin, sonra yeni dosyaları eskilerin üzerine yükleyin. İlk istekte veritabanı güncellenir ve eksik koruma dosyaları oluşturulur.
+Önce veritabanını, `.env` dosyasını ve `uploads` klasörünü yedekleyin, sonra yeni dosyaları eskilerin üzerine yükleyin. Sunucudaki `.env`, `uploads`, `logs` ve `sessions` içeriğini silmeyin; kendinize göre düzenlediğiniz `.htaccess` dosyasının üzerine yazmayın ve `install.php` dosyasını silin. İlk istekte veritabanı güncellenir ve eksik koruma dosyaları oluşturulur.
 
 * `.env` daha önce dışarıya açıktıysa veritabanı, SMTP ve cron şifrelerini değiştirin. `APP_SECRET_KEY` ile `MASTER_SALT` değerlerini değiştirmeyin; kayıtlı dijital şifreler açılamaz hale gelir.
+* Yükseltmeden sonra yöneticiden iki adımlı girişi kurması istenir; telefonunuzda bir doğrulama uygulaması hazır olsun. Erişimi kaybederseniz [SECURITY.md](SECURITY.md) içindeki adımları izleyin.
 * Saat dilimi varsayılan olarak `Europe/Istanbul` kabul edilir. Farklıysa `.env` içine `APP_TIMEZONE` ekleyin.
 
 ---
@@ -185,7 +196,7 @@ Servis özel başlık destekliyorsa anahtarı adres yerine `Authorization: Beare
 
 ```
 abonelik-takip/
-├── assets/                 # Ortak JavaScript ve SweetAlert2 yerel kopyası
+├── assets/                 # Ortak JavaScript, SweetAlert2 ve karekod kütüphanesi
 ├── components/             # Ortak abonelik formu, grafikler ve ödeme satırları
 ├── icons/                  # PWA ve favicon uygulama ikonları
 ├── logs/                   # Sistem ve güvenlik logları (.htaccess ile korumalı)
@@ -197,11 +208,12 @@ abonelik-takip/
 ├── .gitignore              # Hassas verileri koruyan Git kuralları
 ├── .htaccess               # Apache güvenlik ve yönlendirme kuralları
 ├── build-css.bat           # Tailwind CSS derleme betiği
+├── .github/workflows/      # Her değişiklikte çalışan otomatik testler
 ├── CONTRIBUTING.md         # Katkıda bulunma ilkeleri ve PR rehberi
 ├── LICENSE                 # MIT Açık Kaynak Lisansı
 ├── README.md               # Detaylı sistem dokümantasyonu
 ├── SECURITY.md             # Güvenlik politikası ve açık bildirim yönergeleri
-├── database.sql            # Temiz, hazır veritabanı şeması ve başlangıç verileri
+├── database.sql            # Temel şema; kalan tabloları migrations.php ilk istekte ekler
 ├── nginx.conf.example      # Nginx için eşdeğer erişim kuralları
 ├── guvenlik.php            # Güvenlik başlıkları (CSP), PHP uyumluluğu ve koruma dosyaları
 ├── giris-gecmisi.php       # Başarılı ve hatalı giriş denemeleri
@@ -210,11 +222,11 @@ abonelik-takip/
 ├── kimlik.php              # Giriş güvenliği işlevleri (TOTP, WebAuthn, oturum ve cihaz kayıtları)
 ├── passkey.php             # Passkey kayıt ve giriş uçları
 ├── db.php                  # Veritabanı bağlantısı ve çekirdek fonksiyonlar
-├── migrations.php          # Otomatik versiyon ve şema göç yöneticisi (v1..v25)
+├── migrations.php          # Otomatik versiyon ve şema göç yöneticisi (v1..v27)
 ├── header.php              # Navigasyon, acil bildirimler ve CSP başlıkları
-├── footer.php              # Sayfa altlığı, tema yöneticisi ve scriptler
+├── footer.php              # Sayfa altlığı ve ortak scriptler
 ├── sidebar.php             # Yönetim yan menüsü
-├── index.php               # Ana gösterge paneli (Dashboard), bütçe limiti ve dağılım
+├── index.php               # Özet sayfası, bütçe limiti ve dağılım
 ├── abonelikler.php         # Abonelik ve fatura listeleme / filtreleme
 ├── abonelik-ekle.php       # Yeni abonelik / fatura ekleme formu
 ├── abonelik-duzenle.php    # Abonelik güncelleme formu
