@@ -204,7 +204,9 @@ abonelik-takip/
 ├── database.sql            # Temiz, hazır veritabanı şeması ve başlangıç verileri
 ├── nginx.conf.example      # Nginx için eşdeğer erişim kuralları
 ├── guvenlik.php            # Güvenlik başlıkları (CSP), PHP uyumluluğu ve koruma dosyaları
-├── hesap-guvenligi.php     # İki adımlı giriş, passkey ve açık oturumlar sayfası
+├── giris-gecmisi.php       # Başarılı ve hatalı giriş denemeleri
+├── hesap-guvenligi.php     # İki adımlı giriş, passkey, otomatik kilit ve açık oturumlar sayfası
+├── kilit.php               # Hareketsizlik kilidi ekranı
 ├── kimlik.php              # Giriş güvenliği işlevleri (TOTP, WebAuthn, oturum ve cihaz kayıtları)
 ├── passkey.php             # Passkey kayıt ve giriş uçları
 ├── db.php                  # Veritabanı bağlantısı ve çekirdek fonksiyonlar

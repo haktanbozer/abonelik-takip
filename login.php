@@ -93,6 +93,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && !$kilitli) {
                 $bekleyen = null;
                 $error = 'Çok fazla hatalı kod girildi. 30 dakika sonra tekrar deneyin.';
             } else {
+                girisKaydet($user['id'], false, 'Şifre doğru, doğrulama kodu hatalı');
                 list($error, $kilitli) = hataliDeneme($user['username'], 'Kod hatalı veya daha önce kullanıldı.');
             }
         }
@@ -119,6 +120,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && !$kilitli) {
             if (hesapKilitliMi($hesapHash)) {
                 $error = 'Bu hesaba çok fazla hatalı deneme yapıldı. Lütfen birkaç dakika sonra tekrar deneyin.';
             } elseif (!$sifreDogru) {
+                if ($user) {
+                    girisKaydet($user['id'], false, 'Hatalı şifre');
+                }
                 // Hesap bazlı eşik yüksek, süre kısa tutulur ki hesap sahibi kolayca dışarıda bırakılamasın
                 if (denemeArtir('account_login_attempts', 'account_hash', $hesapHash, 20, 300)['kilitli']) {
                     sistemLogla("Hesap girişi geçici olarak kilitlendi: {$username}", 'SECURITY');

@@ -11,7 +11,7 @@
     }
     function gonder(alanlar) {
         var form = new FormData();
-        form.append('csrf_token', document.querySelector('[name="csrf_token"]').value);
+        form.append('csrf_token', (document.querySelector('[name="csrf_token"]') || {}).value || document.querySelector('meta[name="csrf-token"]').content);
         Object.keys(alanlar).forEach(function (k) { form.append(k, alanlar[k]); });
         return fetch('passkey.php', { method: 'POST', body: form })
             .then(function (r) {
@@ -41,24 +41,45 @@
     }
     var destekli = !!(window.PublicKeyCredential && window.isSecureContext);
 
+    // Kayıtlı passkey ile doğrular. islem: 'giris', 'kilit' veya 'kasa'
+    function passkeyIste(islem, ek) {
+        return gonder({ islem: islem + '_secenek' }).then(function (v) {
+            v.secenek.challenge = coz(v.secenek.challenge);
+            v.secenek.allowCredentials = v.secenek.allowCredentials.map(function (id) { return { type: 'public-key', id: coz(id) }; });
+            return navigator.credentials.get({ publicKey: v.secenek });
+        }).then(function (k) {
+            var alanlar = {
+                islem: islem, id: kodla(k.rawId), istemci: kodla(k.response.clientDataJSON),
+                dogrulayici: kodla(k.response.authenticatorData), imza: kodla(k.response.signature),
+                kullanici: k.response.userHandle ? kodla(k.response.userHandle) : ''
+            };
+            Object.keys(ek || {}).forEach(function (a) { alanlar[a] = ek[a]; });
+            return gonder(alanlar);
+        });
+    }
+    window.passkey = { destekli: destekli, iste: passkeyIste, hataMetni: hataMetni };
+
+    // Kilit ekranı: sayfanın üzerindeki pencerede veya tek başına açılmış olabilir
+    var kilit = document.getElementById('passkey-kilit');
+    if (kilit && destekli) {
+        kilit.hidden = false;
+        kilit.addEventListener('click', function () {
+            calistir(kilit, document.getElementById('passkey-hata'), function () {
+                return passkeyIste('kilit').then(function () {
+                    if (window.parent !== window) window.parent.postMessage('kilit-acildi', window.location.origin);
+                    else window.location.replace(kilit.getAttribute('data-don'));
+                });
+            });
+        });
+    }
+
     var giris = document.getElementById('passkey-giris');
     if (giris && destekli) {
         giris.hidden = false;
         giris.addEventListener('click', function () {
             calistir(giris, document.getElementById('passkey-hata'), function () {
-                return gonder({ islem: 'giris_secenek' }).then(function (v) {
-                    v.secenek.challenge = coz(v.secenek.challenge);
-                    return navigator.credentials.get({ publicKey: v.secenek });
-                }).then(function (k) {
-                    var alanlar = {
-                        islem: 'giris', id: kodla(k.rawId), istemci: kodla(k.response.clientDataJSON),
-                        dogrulayici: kodla(k.response.authenticatorData), imza: kodla(k.response.signature),
-                        kullanici: k.response.userHandle ? kodla(k.response.userHandle) : ''
-                    };
-                    var hatirla = document.querySelector('[name="remember_me"]');
-                    if (hatirla && hatirla.checked) alanlar.remember_me = '1';
-                    return gonder(alanlar);
-                }).then(function (v) { window.location.replace(v.adres); });
+                var hatirla = document.querySelector('[name="remember_me"]');
+                return passkeyIste('giris', hatirla && hatirla.checked ? { remember_me: '1' } : {}).then(function (v) { window.location.replace(v.adres); });
             });
         });
     }

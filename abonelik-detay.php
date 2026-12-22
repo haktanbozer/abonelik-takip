@@ -1067,12 +1067,23 @@ $son1YilZam = abonelikSon1YilZamOrani($id, (float)$sub['price']);
                             placeholder: (res.has_pin === false) ? 'Giriş Şifreniz' : 'Master PIN'
                         },
                         showCancelButton: true,
+                        showDenyButton: !!(res.has_passkey && window.passkey && window.passkey.destekli),
+                        denyButtonText: 'Parmak izi / Face ID',
+                        denyButtonColor: '#1d4ed8',
                         confirmButtonText: 'Şifreyi Çöz',
                         cancelButtonText: 'İptal',
                         background: document.documentElement.classList.contains('dark') ? '#0f172a' : '#ffffff',
                         color: document.documentElement.classList.contains('dark') ? '#f8fafc' : '#0f172a'
                     }).then((result) => {
-                        if (result.isConfirmed && result.value) {
+                        if (result.isDenied) {
+                            window.passkey.iste('kasa').then(() => {
+                                restoreBtn();
+                                sifreyiAc(subscriptionId); // kasa artık açık, PIN sorulmaz
+                            }).catch(err => {
+                                restoreBtn();
+                                Swal.fire({ titleText: 'Doğrulanamadı', text: window.passkey.hataMetni(err), icon: 'error' });
+                            });
+                        } else if (result.isConfirmed && result.value) {
                             if (showBtn) {
                                 showBtn.disabled = true;
                                 showBtn.innerHTML = '<span>⏳</span> <span>Çözülüyor...</span>';
@@ -1151,6 +1162,12 @@ $son1YilZam = abonelikSon1YilZamOrani($id, (float)$sub['price']);
         const copyBtn = document.getElementById('copy_password_btn');
         if (copyBtn) copyBtn.classList.add('hidden');
     }
+
+    // Uygulama kilitlenince açılmış şifreyi de gizle
+    document.addEventListener('uygulama-kilitlendi', function() {
+        plainPasswordCache = '';
+        gizleSifre();
+    });
 
     // Doğrudan event listener ekle (CSP / inline uyumluluğu garantisi)
     document.addEventListener('DOMContentLoaded', function() {
@@ -1378,4 +1395,5 @@ $son1YilZam = abonelikSon1YilZamOrani($id, (float)$sub['price']);
     }
 </script>
 
+<script src="assets/kimlik.js?v=<?= filemtime(__DIR__ . '/assets/kimlik.js') ?>"></script>
 <?php require_once __DIR__ . '/footer.php'; ?>

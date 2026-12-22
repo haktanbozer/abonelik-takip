@@ -236,7 +236,7 @@ function hatirlaIleGir() {
     }
     try {
         $stmt = $pdo->prepare("
-            SELECT t.token_hash, t.created_at, u.id, u.username, u.full_name, u.role, u.status, u.password_changed_at
+            SELECT t.token_hash, t.created_at, u.lock_minutes, u.id, u.username, u.full_name, u.role, u.status, u.password_changed_at
             FROM remember_tokens t JOIN users u ON u.id = t.user_id
             WHERE t.selector = ? AND t.expires_at > ?
         ");
@@ -255,6 +255,10 @@ function hatirlaIleGir() {
     oturumAc($kayit);
     oturumaHatirlaBagla($m[1]);
     cihaziTani($kayit, '"Beni hatırla" kaydıyla');
+    girisKaydet($kayit['id'], true, '"Beni hatırla" kaydıyla');
+    if ($kayit['lock_minutes'] > 0) {
+        uygulamayiKilitle(); // uygulama yeniden açılmış; hatırlanan cihazda da kilit sorulsun
+    }
     sistemLogla("Beni Hatırla ile Giriş: {$kayit['username']}", 'AUTH');
     return true;
 }
@@ -267,7 +271,8 @@ function oturumAc(array $kullanici) {
     $_SESSION['username'] = $kullanici['username'];
     $_SESSION['user_name'] = $kullanici['full_name'] ?? $kullanici['username'];
     $_SESSION['role'] = $kullanici['role'] ?? 'USER';
-    $_SESSION['login_time'] = time();
+    $_SESSION['login_time'] = $_SESSION['son_islem'] = time();
+    unset($_SESSION['kilitli'], $_SESSION['kilit_hata'], $_SESSION['pin_verified_until']);
     oturumKaydet($kullanici['id']);
 }
 
@@ -297,18 +302,19 @@ function oturumSahibi() {
     global $pdo;
     try {
         $stmt = $pdo->prepare("
-            SELECT u.id, u.username, u.email, u.full_name, u.role, u.status, u.password_changed_at, os.last_seen
+            SELECT u.id, u.username, u.email, u.full_name, u.role, u.status, u.password_changed_at,
+                   u.totp_enabled_at, u.lock_minutes, os.last_seen
             FROM users u LEFT JOIN user_sessions os ON os.user_id = u.id AND os.id = ?
             WHERE u.id = ?
         ");
         $stmt->execute([$_SESSION['oturum_id'] ?? '', $_SESSION['user_id']]);
         return $stmt->fetch();
     } catch (PDOException $e) {
-        if ($e->getCode() !== '42S02') {
+        if (!in_array($e->getCode(), ['42S02', '42S22'], true)) {
             throw $e;
         }
-        // Oturum tablosu oluşturulamamış (ör. veritabanı yetkisi eksik): site yine de açılabilsin
-        sistemLogla("Oturum tablosu yok: " . $e->getMessage(), 'ERROR');
+        // Yeni tablo veya sütunlar oluşturulamamış (ör. veritabanı yetkisi eksik): site yine de açılabilsin
+        sistemLogla("Veritabanı güncellemesi eksik: " . $e->getMessage(), 'ERROR');
         $stmt = $pdo->prepare("SELECT id, username, email, full_name, role, status, password_changed_at, ? AS last_seen FROM users WHERE id = ?");
         $stmt->execute([tarihSaat(), $_SESSION['user_id']]);
         return $stmt->fetch();
@@ -319,7 +325,8 @@ function oturumSahibi() {
  * Oturumu veritabanıyla karşılaştırır; rol ve durum her istekte güncellenir.
  * Sayfalar ve AJAX aynı kontrolü kullanır.
  *
- * @return string Geçerliyse '', değilse neden: 'login' | 'deleted' | 'inactive' | 'session_expired' | 'session_revoked' | 'error'
+ * @return string Geçerliyse '', değilse neden: 'login' | 'deleted' | 'inactive' | 'session_expired' | 'session_revoked' | 'locked' | 'error'
+ *                'locked' dışındaki nedenlerde oturum kapatılmıştır.
  */
 function oturumDogrula() {
     global $pdo;
@@ -350,8 +357,7 @@ function oturumDogrula() {
         // Kaydı silinmiş oturum. Hatırlama kaydı duruyorsa uzaktan kapatılmamış, yalnızca yenilenmiştir
         unset($_SESSION['user_id'], $_SESSION['oturum_id']);
         if (hatirlaIleGir()) {
-            $_SESSION['user_data'] = oturumSahibi();
-            return $sonuc = '';
+            return $sonuc = oturumuSurdur(oturumSahibi());
         }
         $sonuc = 'session_revoked';
     } else {
@@ -363,18 +369,39 @@ function oturumDogrula() {
             $pdo->prepare("UPDATE user_sessions SET last_seen = ?, ip_address = ? WHERE id = ?")
                 ->execute([tarihSaat(), $_SERVER['REMOTE_ADDR'] ?? '', $_SESSION['oturum_id']]);
         }
-        $_SESSION['user_data'] = $kullanici;
-        $_SESSION['role'] = $kullanici['role'] ?? 'USER';
-        return $sonuc = '';
+        return $sonuc = oturumuSurdur($kullanici);
     }
     oturumuKapat();
     return $sonuc;
 }
 
+/** Geçerli oturumun bilgilerini yeniler; hareketsizlik kilidi gerekiyorsa 'locked' döndürür. */
+function oturumuSurdur(array $kullanici) {
+    $_SESSION['user_data'] = $kullanici;
+    $_SESSION['role'] = $kullanici['role'] ?? 'USER';
+    $sure = (int)($kullanici['lock_minutes'] ?? 0) * 60;
+    // 90 saniye pay: sayfadaki hareketler sunucuya dakikada bir bildirilir
+    if ($sure > 0 && time() - ($_SESSION['son_islem'] ?? time()) > $sure + 90) {
+        uygulamayiKilitle();
+    }
+    if (!empty($_SESSION['kilitli'])) {
+        return 'locked';
+    }
+    $_SESSION['son_islem'] = time();
+    return '';
+}
+
 function girisKontrol() {
     $durum = oturumDogrula();
     if ($durum === '') {
+        if (ikiAdimGerekliMi() && basename($_SERVER['SCRIPT_NAME'] ?? '') !== 'hesap-guvenligi.php') {
+            guvenliYonlendir('hesap-guvenligi.php');
+        }
         return;
+    }
+    if ($durum === 'locked') {
+        $don = $_SERVER['REQUEST_METHOD'] === 'GET' ? basename($_SERVER['SCRIPT_NAME']) . (($_SERVER['QUERY_STRING'] ?? '') !== '' ? '?' . $_SERVER['QUERY_STRING'] : '') : 'index.php';
+        guvenliYonlendir('kilit.php?don=' . rawurlencode($don));
     }
     if ($durum === 'error') {
         http_response_code(503);
@@ -494,13 +521,13 @@ function masterPinDogrula($pin) {
 
         // 1. Kullanicinin Master PIN'i varsa onunla dogrula
         if (!empty($row['master_pin_hash']) && password_verify($pin, $row['master_pin_hash'])) {
-            $_SESSION['pin_verified_until'] = time() + 900; // 15 dakika boyunca kilit acik kalir
+            kasayiAc();
             return true;
         }
 
         // 2. Master PIN tanimli degilse veya kullanici giris sifresini girdiyse hesap sifresiyle dogrula
         if (password_verify($pin, $row['password'])) {
-            $_SESSION['pin_verified_until'] = time() + 900;
+            kasayiAc();
             return true;
         }
     } catch (Exception $e) {
@@ -508,6 +535,11 @@ function masterPinDogrula($pin) {
     }
 
     return false;
+}
+
+/** Kayıtlı şifreleri 15 dakika boyunca görüntülenebilir yapar. */
+function kasayiAc() {
+    $_SESSION['pin_verified_until'] = time() + 900;
 }
 
 function masterPinAktifMi() {

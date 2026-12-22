@@ -144,6 +144,7 @@ $aktifKartId = $_SESSION['aktif_kart_id'] ?? null;
 <html lang="tr">
 <head>
     <meta charset="UTF-8">
+    <meta name="csrf-token" content="<?= htmlspecialchars($_SESSION['csrf_token']) ?>">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Portföy ve Alan Seçimi - Abonelik Takip</title>
     <link rel="icon" type="image/png" href="icons/favicon.png">
@@ -315,5 +316,8 @@ $aktifKartId = $_SESSION['aktif_kart_id'] ?? null;
             });
         }
     </script>
+<?php if (($_SESSION['user_data']['lock_minutes'] ?? 0) > 0): ?>
+<script src="assets/kilit.js?v=<?= filemtime(__DIR__ . '/assets/kilit.js') ?>" data-dakika="<?= (int)$_SESSION['user_data']['lock_minutes'] ?>"></script>
+<?php endif; ?>
 </body>
 </html>

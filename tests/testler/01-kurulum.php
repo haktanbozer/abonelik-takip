@@ -13,6 +13,7 @@ if (!file_exists(Ortam::$kok . '/.env')) {
     throw new RuntimeException('Kurulum tamamlanmadan diğer testler çalışamaz.');
 }
 esit('.env yalnızca sahibi tarafından okunur', '0600', substr(sprintf('%o', fileperms(Ortam::$kok . '/.env')), -4));
+$ortam->envYaz(['YONETICI_IKI_ADIM' => 'false']); // zorunluluk 10 numaralı testte denenir
 esit('kurulu sistemde sihirbaz kapalı', 403, $z->get('install.php')->kod);
 esit('örnek kart veya hesap eklenmez', '0', deger('SELECT (SELECT COUNT(*) FROM credit_cards) + (SELECT COUNT(*) FROM payment_methods)'));
 
@@ -21,8 +22,8 @@ preg_match("/SEMA_SON_SURUM = '(\w+)'/", file_get_contents(Ortam::$kok . '/migra
 esit('son migration uygulanır', '1', deger('SELECT COUNT(*) FROM schema_migrations WHERE version = ?', [$m[1]]));
 
 // Eski sürümden gelen kurulum: yeni tablolar ve koruma dosyaları yokken ilk istek hepsini tamamlar
-sql('DROP TABLE payments, payment_shares, remember_tokens, account_login_attempts, user_sessions, known_devices, recovery_codes, passkeys');
-sql('ALTER TABLE users DROP COLUMN totp_secret, DROP COLUMN totp_iv, DROP COLUMN totp_enabled_at, DROP COLUMN totp_last_step');
+sql('DROP TABLE payments, payment_shares, remember_tokens, account_login_attempts, user_sessions, known_devices, recovery_codes, passkeys, login_history');
+sql('ALTER TABLE users DROP COLUMN totp_secret, DROP COLUMN totp_iv, DROP COLUMN totp_enabled_at, DROP COLUMN totp_last_step, DROP COLUMN lock_minutes');
 sql("DELETE FROM schema_migrations WHERE version REGEXP '^v(1[89]|[2-9][0-9])_'");
 foreach (['', 'logs/', 'sessions/', 'uploads/documents/'] as $klasor) {
     @unlink(Ortam::$kok . "/{$klasor}.htaccess");

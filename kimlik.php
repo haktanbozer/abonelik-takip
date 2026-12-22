@@ -176,6 +176,38 @@ function oturumlariKapat($userId, $yalniz = null, $haric = null) {
     return count($kapanan);
 }
 
+// --- Giriş geçmişi ---
+
+const GIRIS_GECMISI_GUN = 90;
+
+function girisKaydet($userId, $basarili, $ayrinti) {
+    global $pdo;
+    try {
+        if ($basarili) {
+            $pdo->prepare("DELETE FROM login_history WHERE created_at < ?")->execute([tarihSaat(time() - GIRIS_GECMISI_GUN * 86400)]);
+        }
+        $ayrinti = mb_strtoupper(mb_substr($ayrinti, 0, 1, 'UTF-8'), 'UTF-8') . mb_substr($ayrinti, 1, 79, 'UTF-8');
+        $pdo->prepare("INSERT INTO login_history (user_id, success, detail, device_name, ip_address, created_at) VALUES (?, ?, ?, ?, ?, ?)")
+            ->execute([$userId, $basarili ? 1 : 0, $ayrinti, cihazAdi($_SERVER['HTTP_USER_AGENT'] ?? ''), $_SERVER['REMOTE_ADDR'] ?? '', tarihSaat()]);
+    } catch (Exception $e) {
+        sistemLogla("Giriş geçmişi yazılamadı: " . $e->getMessage(), 'ERROR');
+    }
+}
+
+// --- Hareketsizlik kilidi ---
+
+const KILIT_SURELERI = [0, 1, 5, 15, 30, 60]; // dakika; 0 kapalı
+
+function uygulamayiKilitle() {
+    $_SESSION['kilitli'] = true;
+    unset($_SESSION['pin_verified_until']);
+}
+
+function kilidiAc() {
+    unset($_SESSION['kilitli'], $_SESSION['kilit_hata']);
+    $_SESSION['son_islem'] = time();
+}
+
 // --- Tanınan cihazlar ---
 
 /** Tarayıcıyı tanıtan rastgele çerez; yoksa oluşturulur. Veritabanında yalnızca özeti tutulur. */
@@ -290,6 +322,17 @@ function guvenlikPostasi($userId, $baslik, $metin) {
 }
 
 // --- İki adımlı giriş (TOTP, RFC 6238) ---
+
+/**
+ * Yöneticiler iki adımlı girişi açmadan siteyi kullanamaz. .env içinde YONETICI_IKI_ADIM=false ile kapatılır.
+ * Şifreleme anahtarı olmayan kurulumda kurulum yapılamayacağı için zorunlu tutulmaz.
+ */
+function ikiAdimGerekliMi() {
+    $k = $_SESSION['user_data'] ?? [];
+    return ($k['role'] ?? '') === 'ADMIN' && array_key_exists('totp_enabled_at', $k) && !$k['totp_enabled_at']
+        && !in_array(strtolower((string)env('YONETICI_IKI_ADIM')), ['false', 'hayir', 'off'], true)
+        && env('APP_SECRET_KEY') && env('MASTER_SALT');
+}
 
 const BASE32 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
 
@@ -416,6 +459,7 @@ function girisiTamamla(array $kullanici, $hatirla, $yontem) {
         hatirlaOlustur($kullanici['id']);
     }
     cihaziTani($kullanici, $yontem);
+    girisKaydet($kullanici['id'], true, $yontem);
     sistemLogla("Başarılı Giriş ({$yontem}): {$kullanici['username']} ({$kullanici['role']})", 'AUTH');
 }
 
@@ -431,18 +475,18 @@ function passkeyUyeKimligi($userId) {
     return hash_hmac('sha256', 'passkey:' . $userId, sifrelemeAnahtariAl(), true);
 }
 
-/** Tek kullanımlık, 5 dakika geçerli meydan okuma üretir. */
-function passkeyIstegi($tur) {
+/** Tek kullanımlık, 5 dakika geçerli meydan okuma üretir. Yanıt yalnızca aynı amaç için kabul edilir. */
+function passkeyIstegi($tur, $amac) {
     $deger = base64url(random_bytes(32));
-    $_SESSION['passkey_istek'] = ['tur' => $tur, 'deger' => $deger, 'zaman' => time()];
+    $_SESSION['passkey_istek'] = ['tur' => $tur, 'amac' => $amac, 'deger' => $deger, 'zaman' => time()];
     return $deger;
 }
 
 /** Tarayıcı yanıtının bu siteye, bu isteğe ait ve kullanıcı doğrulamalı olduğunu denetler; authData alanlarını döndürür. */
-function passkeyYanitiCoz($tur, $istemciVerisi, $authData) {
+function passkeyYanitiCoz($tur, $amac, $istemciVerisi, $authData) {
     $istek = $_SESSION['passkey_istek'] ?? null;
     unset($_SESSION['passkey_istek']);
-    if (!$istek || $istek['tur'] !== $tur || $istek['zaman'] < time() - 300) {
+    if (!$istek || $istek['tur'] !== $tur || $istek['amac'] !== $amac || $istek['zaman'] < time() - 300) {
         throw new RuntimeException('İstek zaman aşımına uğradı.');
     }
     $v = json_decode($istemciVerisi, true);
@@ -473,7 +517,7 @@ function passkeyYanitiCoz($tur, $istemciVerisi, $authData) {
 function passkeyKaydet($userId, $ad, array $yanit) {
     global $pdo;
     $kimlik = base64urlCoz($yanit['id'] ?? '');
-    $cozulen = passkeyYanitiCoz('webauthn.create', base64urlCoz($yanit['istemci'] ?? ''), base64urlCoz($yanit['dogrulayici'] ?? ''));
+    $cozulen = passkeyYanitiCoz('webauthn.create', 'kayit', base64urlCoz($yanit['istemci'] ?? ''), base64urlCoz($yanit['dogrulayici'] ?? ''));
     if ($kimlik === '' || $cozulen['kimlik'] !== $kimlik) {
         throw new RuntimeException('Anahtar kimliği geçersiz.');
     }
@@ -491,12 +535,20 @@ function passkeyKaydet($userId, $ad, array $yanit) {
         ->execute([$userId, mb_substr($ad !== '' ? $ad : cihazAdi($_SERVER['HTTP_USER_AGENT'] ?? ''), 0, 60, 'UTF-8'), hash('sha256', $kimlik), base64url($kimlik), $pem, $cozulen['sayac'], tarihSaat()]);
 }
 
-/** Passkey imzasını doğrular ve sahibini döndürür. */
-function passkeyDogrula(array $yanit) {
+/** Üyenin passkey kimlikleri */
+function passkeyKimlikleri($userId) {
+    global $pdo;
+    $stmt = $pdo->prepare("SELECT credential_id FROM passkeys WHERE user_id = ?");
+    $stmt->execute([$userId]);
+    return $stmt->fetchAll(PDO::FETCH_COLUMN);
+}
+
+/** Passkey imzasını doğrular ve sahibini döndürür. $userId verilirse passkey o üyenin olmalıdır. */
+function passkeyDogrula(array $yanit, $amac, $userId = null) {
     global $pdo;
     $istemci = base64urlCoz($yanit['istemci'] ?? '');
     $authData = base64urlCoz($yanit['dogrulayici'] ?? '');
-    $cozulen = passkeyYanitiCoz('webauthn.get', $istemci, $authData);
+    $cozulen = passkeyYanitiCoz('webauthn.get', $amac, $istemci, $authData);
     $stmt = $pdo->prepare("
         SELECT p.id AS passkey_id, p.public_key, p.sign_count, u.id, u.username, u.email, u.full_name, u.role, u.status
         FROM passkeys p JOIN users u ON u.id = p.user_id WHERE p.credential_hash = ?
@@ -506,14 +558,19 @@ function passkeyDogrula(array $yanit) {
     if (!$k) {
         throw new RuntimeException('Bu passkey sitede kayıtlı değil. Silinmiş olabilir; şifrenizle girin.');
     }
+    if ($userId !== null && (int)$k['id'] !== $userId) {
+        throw new RuntimeException('Bu passkey başka bir üyeye ait.');
+    }
     $sahip = base64urlCoz($yanit['kullanici'] ?? '');
     if (($sahip !== '' && !hash_equals(passkeyUyeKimligi($k['id']), $sahip))
         || openssl_verify($authData . hash('sha256', $istemci, true), base64urlCoz($yanit['imza'] ?? ''), $k['public_key'], OPENSSL_ALGO_SHA256) !== 1) {
         while (openssl_error_string() !== false);
+        girisKaydet($k['id'], false, 'Passkey doğrulanamadı');
         throw new RuntimeException('İmza doğrulanamadı.');
     }
     if (($cozulen['sayac'] > 0 || $k['sign_count'] > 0) && $cozulen['sayac'] <= $k['sign_count']) {
         sistemLogla("Passkey sayacı geriledi, anahtar kopyalanmış olabilir: {$k['username']}", 'SECURITY');
+        girisKaydet($k['id'], false, 'Passkey doğrulanamadı');
         throw new RuntimeException('Passkey doğrulanamadı.');
     }
     $pdo->prepare("UPDATE passkeys SET sign_count = ?, last_used_at = ? WHERE id = ?")->execute([$cozulen['sayac'], tarihSaat(), $k['passkey_id']]);

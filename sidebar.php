@@ -61,6 +61,7 @@ if ($isAdmin) {
             menuLink("kredi-kartlari.php", "💳", "Kartlar & Hesaplar", $current_page);
             menuLink("bildirim-ayarlari.php", "🔔", "Bildirim Ayarları", $current_page);
             menuLink("bildirim-gecmisi.php", "📨", "Bildirim Logları", $current_page);
+            menuLink("giris-gecmisi.php", "🔑", "Giriş Geçmişi", $current_page);
             menuLink("log-goruntule.php", "🛡️", "Sistem Logları", $current_page);
             ?>
         </nav>

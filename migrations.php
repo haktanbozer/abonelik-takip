@@ -12,7 +12,7 @@ if (!defined('HEADER_INCLUDED') && !isset($pdo)) {
 }
 
 /** Uygulanan son migration. Yeni bir migration eklendiğinde bu değer onun adıyla değiştirilmelidir. */
-const SEMA_SON_SURUM = 'v26_giris_guvenligi';
+const SEMA_SON_SURUM = 'v27_giris_gecmisi_ve_kilit';
 
 function semaGuncelle(PDO $pdo) {
     // Oturumda zaten doğrulanmışsa sıfır sorguyla hemen dön
@@ -567,6 +567,24 @@ function semaGuncelle(PDO $pdo) {
                         `last_seen` DATETIME NOT NULL,
                         INDEX (`user_id`),
                         INDEX (`remember_selector`)
+                    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+                ");
+            },
+            'v27_giris_gecmisi_ve_kilit' => function($pdo) use ($sutunVarMi) {
+                if (!$sutunVarMi('users', 'lock_minutes')) {
+                    $pdo->exec("ALTER TABLE `users` ADD COLUMN `lock_minutes` SMALLINT NOT NULL DEFAULT 0");
+                }
+                $pdo->exec("
+                    CREATE TABLE IF NOT EXISTS `login_history` (
+                        `id` INT AUTO_INCREMENT PRIMARY KEY,
+                        `user_id` INT NOT NULL,
+                        `success` TINYINT(1) NOT NULL,
+                        `detail` VARCHAR(80) NOT NULL,
+                        `device_name` VARCHAR(60) NOT NULL,
+                        `ip_address` VARCHAR(45) NOT NULL,
+                        `created_at` DATETIME NOT NULL,
+                        INDEX (`user_id`, `created_at`),
+                        INDEX (`created_at`)
                     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
                 ");
             }

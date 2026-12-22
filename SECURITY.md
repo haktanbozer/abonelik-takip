@@ -39,6 +39,9 @@ Bildiriminiz en geç 48 saat içinde incelenecek ve gerekli yama yayınlanacakt�
 - **İki Adımlı Giriş (TOTP):** Kodlar bir kez kullanılabilir, gizli anahtar AES-256-GCM ile şifreli, kurtarma kodları özetlenmiş saklanır.
 - **Passkey (WebAuthn):** Parmak izi, Face ID veya cihaz kilidiyle giriş; kullanıcı doğrulaması zorunludur ve sunucuda yalnızca açık anahtar tutulur. HTTPS gerekir; site adresi değişirse passkey'ler yeniden eklenmelidir.
 - **Oturum Denetimi:** Açık oturumlar listelenir ve uzaktan kapatılır; tanınmayan cihazdan girişte e-posta gönderilir.
+- **Yönetici Zorunluluğu:** Yöneticiler iki adımlı girişi açmadan siteyi kullanamaz (`.env` içinde `YONETICI_IKI_ADIM=false` ile kaldırılabilir).
+- **Hareketsizlik Kilidi:** Üyenin seçtiği süre sonunda sayfalar ve AJAX sunucuda da kilitlenir; passkey veya giriş şifresiyle açılır.
+- **Giriş Geçmişi:** Başarılı ve hatalı denemeler 90 gün saklanır.
 - **CSRF Token Koruması:** Tüm HTTP POST formları ve AJAX istekleri oturum bazlı kriptografik token ile doğrulanır.
 - **Path Traversal Önlemi:** Yüklenen ekler web kök dizini erişimine kapalı tutulur; yalnızca `belge-indir.php` üzerinden `realpath` yetki doğrulamasıyla indirilebilir.
 

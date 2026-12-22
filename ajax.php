@@ -47,10 +47,17 @@ if ($oturumDurumu !== '') {
     if ($oturumDurumu === 'error') {
         jsonYanit(['success' => false, 'message' => 'Oturumunuz şu anda doğrulanamıyor. Lütfen biraz sonra tekrar deneyin.'], 503);
     }
+    if ($oturumDurumu === 'locked') {
+        jsonYanit(['success' => false, 'message' => 'Uygulama kilitli. Sayfayı yenileyip kilidi açın.'], 423);
+    }
     if ($oturumDurumu === 'inactive' || $oturumDurumu === 'deleted') {
         jsonYanit(['success' => false, 'message' => 'Hesap aktif değil veya silinmiş.'], 403);
     }
     jsonYanit(['success' => false, 'message' => 'Oturum süresi doldu, lütfen tekrar giriş yapın.'], 401);
+}
+
+if (ikiAdimGerekliMi()) {
+    jsonYanit(['success' => false, 'message' => 'Devam etmek için önce iki adımlı girişi açın.'], 403);
 }
 
 $userId = (int)$_SESSION['user_id'];
@@ -198,7 +205,8 @@ switch ($action) {
             jsonYanit([
                 'success' => false,
                 'require_pin' => true,
-                'has_pin' => $hasMasterPin
+                'has_pin' => $hasMasterPin,
+                'has_passkey' => (bool)passkeyKimlikleri($userId)
             ]);
         }
 

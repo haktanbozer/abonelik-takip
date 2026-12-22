@@ -190,7 +190,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
                 // 4. Yetki ve güvenlik tablolarını temizle
                 $pdo->prepare("DELETE FROM location_access WHERE user_id = ?")->execute([$silId]);
-                foreach (['remember_tokens', 'user_sessions', 'known_devices', 'recovery_codes', 'passkeys'] as $tablo) {
+                foreach (['remember_tokens', 'user_sessions', 'known_devices', 'recovery_codes', 'passkeys', 'login_history'] as $tablo) {
                     $pdo->prepare("DELETE FROM {$tablo} WHERE user_id = ?")->execute([$silId]);
                 }
                 $pdo->prepare("DELETE FROM notification_settings WHERE user_id = ?")->execute([$silId]);

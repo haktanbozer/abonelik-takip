@@ -126,5 +126,8 @@
     }
 </script>
 
+<?php if (($currentUser['lock_minutes'] ?? 0) > 0): ?>
+<script src="assets/kilit.js?v=<?= filemtime(__DIR__ . '/assets/kilit.js') ?>" data-dakika="<?= (int)$currentUser['lock_minutes'] ?>"></script>
+<?php endif; ?>
 </body>
 </html>

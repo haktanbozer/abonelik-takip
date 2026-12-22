@@ -297,7 +297,10 @@ final class Ortam
     {
         $env = file_get_contents(self::$kok . '/.env');
         foreach ($degerler as $ad => $deger) {
-            $env = preg_replace("/^{$ad}=.*$/m", $ad . '="' . $deger . '"', $env);
+            $env = preg_replace("/^{$ad}=.*$/m", $ad . '="' . $deger . '"', $env, 1, $adet);
+            if (!$adet) {
+                $env = rtrim($env) . "\n{$ad}=\"{$deger}\"\n";
+            }
         }
         file_put_contents(self::$kok . '/.env', $env);
     }
