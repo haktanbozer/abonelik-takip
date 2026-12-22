@@ -299,33 +299,33 @@ require_once __DIR__ . '/header.php';
                         <?php endif; ?>
                         
                         <div>
-                            <label class="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">Ad Soyad</label>
-                            <input type="text" name="full_name" value="<?= $duzenleUser ? htmlspecialchars($duzenleUser['full_name'] ?? '') : '' ?>" placeholder="Örn: Ahmet Yılmaz"
+                            <label for="alan-1" class="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">Ad Soyad</label>
+                            <input id="alan-1" type="text" name="full_name" value="<?= $duzenleUser ? htmlspecialchars($duzenleUser['full_name'] ?? '') : '' ?>" placeholder="Örn: Ahmet Yılmaz"
                                 class="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl p-2.5 text-slate-800 dark:text-white text-xs focus:ring-2 focus:ring-blue-500 outline-none transition">
                         </div>
                         <div>
-                            <label class="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">Kullanıcı Adı *</label>
-                            <input type="text" name="username" value="<?= $duzenleUser ? htmlspecialchars($duzenleUser['username']) : '' ?>" required 
+                            <label for="alan-2" class="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">Kullanıcı Adı *</label>
+                            <input id="alan-2" type="text" name="username" value="<?= $duzenleUser ? htmlspecialchars($duzenleUser['username']) : '' ?>" required 
                                 class="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl p-2.5 text-slate-800 dark:text-white text-xs focus:ring-2 focus:ring-blue-500 outline-none transition">
                         </div>
                         <div>
-                            <label class="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">E-Posta *</label>
-                            <input type="email" name="email" value="<?= $duzenleUser ? htmlspecialchars($duzenleUser['email']) : '' ?>" required 
+                            <label for="alan-3" class="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">E-Posta *</label>
+                            <input id="alan-3" type="email" name="email" value="<?= $duzenleUser ? htmlspecialchars($duzenleUser['email']) : '' ?>" required 
                                 class="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl p-2.5 text-slate-800 dark:text-white text-xs focus:ring-2 focus:ring-blue-500 outline-none transition">
                         </div>
                         <div>
-                            <label class="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1"><?= $duzenleUser ? 'Yeni Şifre (Boş bırakılabilir)' : 'Şifre *' ?></label>
-                            <input type="password" name="password" minlength="<?= SIFRE_MIN_UZUNLUK ?>" <?= $duzenleUser ? '' : 'required' ?> 
+                            <label for="alan-4" class="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1"><?= $duzenleUser ? 'Yeni Şifre (Boş bırakılabilir)' : 'Şifre *' ?></label>
+                            <input id="alan-4" type="password" autocomplete="new-password" name="password" minlength="<?= SIFRE_MIN_UZUNLUK ?>" <?= $duzenleUser ? '' : 'required' ?> 
                                 class="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl p-2.5 text-slate-800 dark:text-white text-xs focus:ring-2 focus:ring-blue-500 outline-none transition">
                         </div>
                         <div>
-                            <label class="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1"><?= $duzenleUser ? 'Yeni Master PIN (Boş bırakılabilir, 4-8 hane)' : 'Master PIN (4-8 hane) *' ?></label>
-                            <input type="password" name="master_pin" <?= $duzenleUser ? '' : 'required' ?> minlength="4" maxlength="8" placeholder="Örn: 1923"
+                            <label for="alan-5" class="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1"><?= $duzenleUser ? 'Yeni Master PIN (Boş bırakılabilir, 4-8 hane)' : 'Master PIN (4-8 hane) *' ?></label>
+                            <input id="alan-5" type="password" inputmode="numeric" autocomplete="off" name="master_pin" <?= $duzenleUser ? '' : 'required' ?> minlength="4" maxlength="8" placeholder="Örn: 1923"
                                 class="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl p-2.5 text-slate-800 dark:text-white text-xs focus:ring-2 focus:ring-blue-500 outline-none transition">
                         </div>
                         <div>
-                            <label class="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">Rol</label>
-                            <select name="role" class="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl p-2.5 text-slate-800 dark:text-white text-xs focus:ring-2 focus:ring-blue-500 outline-none transition">
+                            <label for="alan-6" class="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">Rol</label>
+                            <select id="alan-6" name="role" class="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl p-2.5 text-slate-800 dark:text-white text-xs focus:ring-2 focus:ring-blue-500 outline-none transition">
                                 <option value="USER" <?= ($duzenleUser && $duzenleUser['role'] === 'USER') ? 'selected' : '' ?>>Kullanıcı (USER)</option>
                                 <option value="ADMIN" <?= ($duzenleUser && $duzenleUser['role'] === 'ADMIN') ? 'selected' : '' ?>>Yönetici (ADMIN)</option>
                             </select>

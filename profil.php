@@ -291,9 +291,9 @@ require_once __DIR__ . '/header.php';
                 <input type="hidden" name="form_type" value="butce">
 
                 <div class="sm:col-span-2">
-                    <label class="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">Aylık Maksimum Hedef Tutar (₺)</label>
+                    <label for="alan-1" class="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">Aylık Maksimum Hedef Tutar (₺)</label>
                     <div class="relative">
-                        <input type="number" step="0.01" min="0" name="monthly_budget" value="<?= htmlspecialchars((string)((float)($user['monthly_budget'] ?? 0) > 0 ? $user['monthly_budget'] : '')) ?>" placeholder="Örn: 3500.00 (Kapalı bırakmak için 0)"
+                        <input id="alan-1" type="number" step="0.01" min="0" inputmode="decimal" name="monthly_budget" value="<?= htmlspecialchars((string)((float)($user['monthly_budget'] ?? 0) > 0 ? $user['monthly_budget'] : '')) ?>" placeholder="Örn: 3500.00 (Kapalı bırakmak için 0)"
                             class="w-full p-3 pl-8 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-slate-900 dark:text-white text-xs font-bold focus:ring-2 focus:ring-emerald-500 outline-none">
                         <span class="absolute left-3 top-3 text-slate-400 font-bold text-xs">₺</span>
                     </div>
@@ -325,26 +325,26 @@ require_once __DIR__ . '/header.php';
                 <input type="hidden" name="form_type" value="profil">
 
                 <div>
-                    <label class="block text-xs font-bold text-slate-600 dark:text-slate-400 mb-1">Kullanıcı Adı (Sabit)</label>
-                    <input type="text" value="<?= htmlspecialchars($user['username']) ?>" disabled
+                    <label for="alan-2" class="block text-xs font-bold text-slate-600 dark:text-slate-400 mb-1">Kullanıcı Adı (Sabit)</label>
+                    <input id="alan-2" type="text" value="<?= htmlspecialchars($user['username']) ?>" disabled
                         class="w-full p-3 bg-slate-100 dark:bg-slate-950/40 border border-slate-200 dark:border-slate-800/80 rounded-xl text-slate-500 dark:text-slate-400 text-xs font-mono cursor-not-allowed">
                 </div>
 
                 <div>
-                    <label class="block text-xs font-bold text-slate-600 dark:text-slate-400 mb-1">Ad Soyad</label>
-                    <input type="text" name="full_name" value="<?= htmlspecialchars($user['full_name'] ?? '') ?>"
+                    <label for="alan-3" class="block text-xs font-bold text-slate-600 dark:text-slate-400 mb-1">Ad Soyad</label>
+                    <input id="alan-3" type="text" name="full_name" value="<?= htmlspecialchars($user['full_name'] ?? '') ?>"
                         class="w-full p-3 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-slate-900 dark:text-white text-xs focus:ring-2 focus:ring-blue-500 outline-none">
                 </div>
 
                 <div>
-                    <label class="block text-xs font-bold text-slate-600 dark:text-slate-400 mb-1">E-Posta (Bildirim Adresi)</label>
-                    <input type="email" name="email" value="<?= htmlspecialchars($user['email']) ?>" required
+                    <label for="alan-4" class="block text-xs font-bold text-slate-600 dark:text-slate-400 mb-1">E-Posta (Bildirim Adresi)</label>
+                    <input id="alan-4" type="email" name="email" value="<?= htmlspecialchars($user['email']) ?>" required
                         class="w-full p-3 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-slate-900 dark:text-white text-xs focus:ring-2 focus:ring-blue-500 outline-none">
                 </div>
 
                 <div>
-                    <label class="block text-xs font-bold text-slate-600 dark:text-slate-400 mb-1">Mevcut Şifre * (Değişikliği Onaylamak İçin)</label>
-                    <input type="password" name="current_password" required autocomplete="current-password" placeholder="Mevcut giriş şifreniz"
+                    <label for="alan-5" class="block text-xs font-bold text-slate-600 dark:text-slate-400 mb-1">Mevcut Şifre * (Değişikliği Onaylamak İçin)</label>
+                    <input id="alan-5" type="password" name="current_password" required autocomplete="current-password" placeholder="Mevcut giriş şifreniz"
                         class="w-full p-3 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-slate-900 dark:text-white text-xs focus:ring-2 focus:ring-blue-500 outline-none">
                 </div>
 
@@ -366,14 +366,14 @@ require_once __DIR__ . '/header.php';
                 <input type="hidden" name="form_type" value="pin">
 
                 <div>
-                    <label class="block text-xs font-bold text-slate-600 dark:text-slate-400 mb-1">Mevcut Master PIN</label>
-                    <input type="password" name="old_pin" required maxlength="8" placeholder="••••"
+                    <label for="alan-6" class="block text-xs font-bold text-slate-600 dark:text-slate-400 mb-1">Mevcut Master PIN</label>
+                    <input id="alan-6" type="password" autocomplete="off" name="old_pin" required maxlength="8" placeholder="••••"
                         class="w-full p-3 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-purple-700 dark:text-purple-300 text-xs font-mono focus:ring-2 focus:ring-purple-500 outline-none">
                 </div>
 
                 <div>
-                    <label class="block text-xs font-bold text-slate-600 dark:text-slate-400 mb-1">Yeni Master PIN</label>
-                    <input type="password" name="new_pin" required minlength="4" maxlength="8" placeholder="Örn: 1923"
+                    <label for="alan-7" class="block text-xs font-bold text-slate-600 dark:text-slate-400 mb-1">Yeni Master PIN</label>
+                    <input id="alan-7" type="password" inputmode="numeric" autocomplete="off" name="new_pin" required minlength="4" maxlength="8" placeholder="Örn: 1923"
                         class="w-full p-3 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-purple-700 dark:text-purple-300 text-xs font-mono focus:ring-2 focus:ring-purple-500 outline-none">
                 </div>
 
@@ -392,20 +392,20 @@ require_once __DIR__ . '/header.php';
                 <input type="hidden" name="form_type" value="sifre">
 
                 <div>
-                    <label class="block text-xs font-bold text-slate-600 dark:text-slate-400 mb-1">Mevcut Giriş Şifresi</label>
-                    <input type="password" name="old_password" required
+                    <label for="alan-8" class="block text-xs font-bold text-slate-600 dark:text-slate-400 mb-1">Mevcut Giriş Şifresi</label>
+                    <input id="alan-8" type="password" autocomplete="current-password" name="old_password" required
                         class="w-full p-3 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-slate-900 dark:text-white text-xs focus:ring-2 focus:ring-blue-500 outline-none">
                 </div>
 
                 <div>
-                    <label class="block text-xs font-bold text-slate-600 dark:text-slate-400 mb-1">Yeni Şifre (En az <?= SIFRE_MIN_UZUNLUK ?> karakter)</label>
-                    <input type="password" name="new_password" required minlength="<?= SIFRE_MIN_UZUNLUK ?>"
+                    <label for="alan-9" class="block text-xs font-bold text-slate-600 dark:text-slate-400 mb-1">Yeni Şifre (En az <?= SIFRE_MIN_UZUNLUK ?> karakter)</label>
+                    <input id="alan-9" type="password" autocomplete="new-password" name="new_password" required minlength="<?= SIFRE_MIN_UZUNLUK ?>"
                         class="w-full p-3 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-slate-900 dark:text-white text-xs focus:ring-2 focus:ring-blue-500 outline-none">
                 </div>
 
                 <div>
-                    <label class="block text-xs font-bold text-slate-600 dark:text-slate-400 mb-1">Yeni Şifre Tekrar</label>
-                    <input type="password" name="new_password_confirm" required minlength="<?= SIFRE_MIN_UZUNLUK ?>"
+                    <label for="alan-10" class="block text-xs font-bold text-slate-600 dark:text-slate-400 mb-1">Yeni Şifre Tekrar</label>
+                    <input id="alan-10" type="password" autocomplete="new-password" name="new_password_confirm" required minlength="<?= SIFRE_MIN_UZUNLUK ?>"
                         class="w-full p-3 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-slate-900 dark:text-white text-xs focus:ring-2 focus:ring-blue-500 outline-none">
                 </div>
 
@@ -503,11 +503,11 @@ require_once __DIR__ . '/header.php';
 
                 <div class="grid grid-cols-2 gap-2">
                     <div>
-                        <input type="text" name="pm_title" id="pm_title_input" placeholder="Kart Adı (Örn: Enpara Kredi Kartı)" required
+                        <input type="text" aria-label="Kart adı" name="pm_title" id="pm_title_input" placeholder="Kart Adı (Örn: Enpara Kredi Kartı)" required
                             class="w-full p-2.5 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-slate-900 dark:text-white text-xs outline-none focus:ring-1 focus:ring-emerald-500">
                     </div>
                     <div>
-                        <input type="text" name="pm_last4" placeholder="Son 4 Hane (Örn: 4219)" maxlength="4"
+                        <input type="text" inputmode="numeric" aria-label="Son 4 hane" name="pm_last4" placeholder="Son 4 Hane (Örn: 4219)" maxlength="4"
                             class="w-full p-2.5 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-slate-900 dark:text-white text-xs font-mono outline-none focus:ring-1 focus:ring-emerald-500">
                     </div>
                 </div>

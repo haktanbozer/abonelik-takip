@@ -294,21 +294,21 @@ require_once __DIR__ . '/header.php';
                             <?php endif; ?>
                             
                             <div>
-                                <label class="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">Kategori Adı *</label>
-                                <input type="text" name="name" value="<?= $duzenleKategori ? htmlspecialchars($duzenleKategori['name']) : '' ?>" placeholder="Örn: Elektrik Faturası, Netflix" required 
+                                <label for="alan-1" class="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">Kategori Adı *</label>
+                                <input id="alan-1" type="text" name="name" value="<?= $duzenleKategori ? htmlspecialchars($duzenleKategori['name']) : '' ?>" placeholder="Örn: Elektrik Faturası, Netflix" required 
                                     class="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl p-2.5 text-slate-800 dark:text-white text-xs focus:ring-2 focus:ring-blue-500 outline-none transition">
                             </div>
                             <div>
-                                <label class="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">Slug (URL Kodu)</label>
-                                <input type="text" name="slug" value="<?= $duzenleKategori ? htmlspecialchars($duzenleKategori['slug']) : '' ?>" placeholder="Örn: elektrik-faturasi" 
+                                <label for="alan-2" class="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">Slug (URL Kodu)</label>
+                                <input id="alan-2" type="text" name="slug" value="<?= $duzenleKategori ? htmlspecialchars($duzenleKategori['slug']) : '' ?>" placeholder="Örn: elektrik-faturasi" 
                                     class="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl p-2.5 text-slate-800 dark:text-white text-xs focus:ring-2 focus:ring-blue-500 outline-none font-mono transition">
                             </div>
                             <div>
                                 <div class="flex items-center justify-between mb-1">
-                                    <label class="block text-xs font-bold text-slate-700 dark:text-slate-300">Bağlı Tür *</label>
-                                    <a href="kategoriler.php?tab=turler" class="text-[10px] text-blue-600 dark:text-blue-400 font-semibold hover:underline">Seçenekleri Düzenle ⚙️</a>
+                                    <label for="alan-3" class="block text-xs font-bold text-slate-700 dark:text-slate-300">Bağlı Tür *</label>
+                                    <a href="kategoriler.php?tab=turler" class="text-[10px] py-3 -my-3 text-blue-600 dark:text-blue-400 font-semibold hover:underline">Seçenekleri Düzenle ⚙️</a>
                                 </div>
-                                <select name="type" class="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl p-2.5 text-slate-800 dark:text-white text-xs focus:ring-2 focus:ring-blue-500 outline-none transition">
+                                <select id="alan-3" name="type" class="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl p-2.5 text-slate-800 dark:text-white text-xs focus:ring-2 focus:ring-blue-500 outline-none transition">
                                     <?php foreach($turler as $t): ?>
                                         <?php 
                                             $isCatSel = false;
@@ -327,8 +327,8 @@ require_once __DIR__ . '/header.php';
                                 </select>
                             </div>
                             <div>
-                                <label class="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">Sıralama Önceliği</label>
-                                <input type="number" name="sort_order" value="<?= $duzenleKategori ? (int)$duzenleKategori['sort_order'] : $nextCatSortOrder ?>" class="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl p-2.5 text-slate-800 dark:text-white text-xs focus:ring-2 focus:ring-blue-500 outline-none transition">
+                                <label for="alan-4" class="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">Sıralama Önceliği</label>
+                                <input id="alan-4" type="number" inputmode="numeric" name="sort_order" value="<?= $duzenleKategori ? (int)$duzenleKategori['sort_order'] : $nextCatSortOrder ?>" class="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl p-2.5 text-slate-800 dark:text-white text-xs focus:ring-2 focus:ring-blue-500 outline-none transition">
                             </div>
                             <div class="flex gap-2 pt-2">
                                 <button type="submit" class="flex-1 bg-blue-600 hover:bg-blue-700 text-white py-2.5 rounded-xl font-bold text-xs transition shadow-md shadow-blue-500/20">
@@ -444,36 +444,36 @@ require_once __DIR__ . '/header.php';
                                 <input type="hidden" name="type_key" value="<?= htmlspecialchars($duzenleTur['type_key']) ?>">
 
                                 <div>
-                                    <label class="block text-xs font-bold text-slate-500 mb-1">Sistem Kodu (Değiştirilemez)</label>
-                                    <input type="text" value="<?= htmlspecialchars($duzenleTur['type_key']) ?>" disabled
+                                    <label for="alan-5" class="block text-xs font-bold text-slate-500 mb-1">Sistem Kodu (Değiştirilemez)</label>
+                                    <input id="alan-5" type="text" value="<?= htmlspecialchars($duzenleTur['type_key']) ?>" disabled
                                         class="w-full bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl p-2.5 text-slate-500 text-xs font-mono">
                                 </div>
                             <?php else: ?>
                                 <input type="hidden" name="tur_ekle" value="1">
 
                                 <div>
-                                    <label class="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">Sistem Kodu (Benzersiz Kod) *</label>
-                                    <input type="text" name="new_type_key" placeholder="Örn: education, health, cloud" required
+                                    <label for="alan-6" class="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">Sistem Kodu (Benzersiz Kod) *</label>
+                                    <input id="alan-6" type="text" name="new_type_key" placeholder="Örn: education, health, cloud" required
                                         class="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl p-2.5 text-slate-800 dark:text-white text-xs font-mono focus:ring-2 focus:ring-purple-500 outline-none transition">
                                     <span class="text-[10px] text-slate-400 mt-0.5 block">Yalnızca küçük harf ve alt çizgi (a-z, 0-9, _)</span>
                                 </div>
                             <?php endif; ?>
 
                             <div>
-                                <label class="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">Görünen Tür Başlığı *</label>
-                                <input type="text" name="tur_name" value="<?= $duzenleTur ? htmlspecialchars($duzenleTur['name']) : '' ?>" placeholder="Örn: Eğitim & Kurslar" required
+                                <label for="alan-7" class="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">Görünen Tür Başlığı *</label>
+                                <input id="alan-7" type="text" name="tur_name" value="<?= $duzenleTur ? htmlspecialchars($duzenleTur['name']) : '' ?>" placeholder="Örn: Eğitim & Kurslar" required
                                     class="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl p-2.5 text-slate-800 dark:text-white text-xs focus:ring-2 focus:ring-purple-500 outline-none transition">
                             </div>
 
                             <div class="grid grid-cols-2 gap-3">
                                 <div>
-                                    <label class="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">İkon (Emoji)</label>
-                                    <input type="text" name="tur_icon" value="<?= $duzenleTur ? htmlspecialchars($duzenleTur['icon'] ?? '📌') : '📌' ?>" maxlength="4"
+                                    <label for="alan-8" class="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">İkon (Emoji)</label>
+                                    <input id="alan-8" type="text" name="tur_icon" value="<?= $duzenleTur ? htmlspecialchars($duzenleTur['icon'] ?? '📌') : '📌' ?>" maxlength="4"
                                         class="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl p-2.5 text-slate-800 dark:text-white text-xs text-center focus:ring-2 focus:ring-purple-500 outline-none transition">
                                 </div>
                                 <div>
-                                    <label class="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">Rozet Rengi</label>
-                                    <select name="badge_color" class="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl p-2.5 text-slate-800 dark:text-white text-xs focus:ring-2 focus:ring-purple-500 outline-none transition">
+                                    <label for="alan-9" class="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">Rozet Rengi</label>
+                                    <select id="alan-9" name="badge_color" class="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl p-2.5 text-slate-800 dark:text-white text-xs focus:ring-2 focus:ring-purple-500 outline-none transition">
                                         <option value="purple" <?= (($duzenleTur['badge_color'] ?? '') === 'purple') ? 'selected' : '' ?>>Mor</option>
                                         <option value="yellow" <?= (($duzenleTur['badge_color'] ?? '') === 'yellow') ? 'selected' : '' ?>>Sarı</option>
                                         <option value="cyan" <?= (($duzenleTur['badge_color'] ?? '') === 'cyan') ? 'selected' : '' ?>>Turkuaz</option>
@@ -486,8 +486,8 @@ require_once __DIR__ . '/header.php';
                             </div>
 
                             <div>
-                                <label class="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">Sıralama</label>
-                                <input type="number" name="tur_sort_order" value="<?= $duzenleTur ? (int)$duzenleTur['sort_order'] : $nextTurSortOrder ?>"
+                                <label for="alan-10" class="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">Sıralama</label>
+                                <input id="alan-10" type="number" inputmode="numeric" name="tur_sort_order" value="<?= $duzenleTur ? (int)$duzenleTur['sort_order'] : $nextTurSortOrder ?>"
                                     class="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl p-2.5 text-slate-800 dark:text-white text-xs focus:ring-2 focus:ring-purple-500 outline-none transition">
                             </div>
 

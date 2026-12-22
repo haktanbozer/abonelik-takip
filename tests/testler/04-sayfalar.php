@@ -61,3 +61,13 @@ kontrol('başka üyenin gecikmesi görünmez', !yeniUye()->get('index.php')->ice
 esit('taahhüt sonrası fiyat uygulanır', 250, (int)($uye->ajax('apply_post_commitment_price', ['subscription_id' => $tel])['new_price'] ?? 0));
 $evim = deger("SELECT id FROM locations WHERE name = 'Evim'");
 kontrol('mekana göre kategori listesi', !empty(yonetici()->ajax('kategorileri_getir', ['location_id' => $evim])['categories']));
+
+// Telefon görünümü
+$y = $uye->get('abonelikler.php');
+kontrol('telefon listesi tarihe göre gruplanır', $y->iceriyor('Tarihi geçenler (1)') && $y->iceriyor('Dondurulanlar (1)') && $y->iceriyor('aria-label="Gecikmiş ödendi"'));
+kontrol('alt menü ve menü penceresi', $y->iceriyor('data-menu-ac') && $y->iceriyor('class="menu-satiri "') && $y->iceriyor('viewport-fit=cover'));
+kontrol('yönetim bağlantısı yalnızca yöneticide', !$y->iceriyor('href="admin.php"') && yonetici()->get('index.php')->iceriyor('href="admin.php" class="menu-satiri'));
+$izleyen = yeniUye();
+abonelik($uye, ['title' => 'Paylaşılan', 'next_payment_date' => gun(1), 'allowed_users' => [$izleyen->uyeId]]);
+$y = $izleyen->get('abonelikler.php');
+kontrol('yalnızca görme izni olanda ödendi düğmesi yok', $y->iceriyor('Paylaşılan') && !$y->iceriyor('data-islem="odendiIsaretle"') && !$y->iceriyor('data-islem="silOnay"'));

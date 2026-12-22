@@ -11,6 +11,8 @@
     function kilitle() {
         if (perde) return;
         document.dispatchEvent(new Event('uygulama-kilitlendi'));
+        // Modal pencereler her şeyin üstünde kalır; kilidin altında açık kalmasın
+        document.querySelectorAll('dialog[open]').forEach(function (d) { d.close(); });
         perde = document.createElement('iframe');
         perde.src = 'kilit.php?pencere=1&kilitle=1';
         perde.title = 'Uygulama kilitli';

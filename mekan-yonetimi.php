@@ -249,8 +249,8 @@ require_once __DIR__ . '/header.php';
                         <?php endif; ?>
 
                         <div>
-                            <label class="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5">Mekan Adı *</label>
-                            <input type="text" name="name" value="<?= $duzenleModu ? htmlspecialchars($duzenlenecekMekan['name']) : '' ?>" placeholder="Örn: Ev, Dijital, Sigorta, BES, Araç, Ofis" required 
+                            <label for="alan-1" class="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5">Mekan Adı *</label>
+                            <input id="alan-1" type="text" name="name" value="<?= $duzenleModu ? htmlspecialchars($duzenlenecekMekan['name']) : '' ?>" placeholder="Örn: Ev, Dijital, Sigorta, BES, Araç, Ofis" required 
                                 class="w-full p-2.5 border rounded-xl text-xs bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-800 dark:text-white focus:ring-2 focus:ring-blue-500 outline-none transition">
                         </div>
 
@@ -312,8 +312,8 @@ require_once __DIR__ . '/header.php';
                         </div>
 
                         <div>
-                            <label class="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5">Renk Teması</label>
-                            <select name="color" class="w-full p-2.5 border rounded-xl text-xs bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-800 dark:text-white focus:ring-2 focus:ring-blue-500 outline-none transition">
+                            <label for="alan-2" class="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5">Renk Teması</label>
+                            <select id="alan-2" name="color" class="w-full p-2.5 border rounded-xl text-xs bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-800 dark:text-white focus:ring-2 focus:ring-blue-500 outline-none transition">
                                 <?php
                                 $renkler = [
                                     'blue' => 'Mavi (Blue)',

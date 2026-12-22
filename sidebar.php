@@ -8,7 +8,7 @@ $isAdmin = isset($_SESSION['role']) && $_SESSION['role'] === 'ADMIN';
 if (!function_exists('menuLink')) {
     function menuLink($url, $icon, $text, $currentPage) {
         $isActive = ($currentPage == $url);
-        $baseClass = "flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-all duration-200 group";
+        $baseClass = "flex items-center gap-2 md:gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-all duration-200 group whitespace-nowrap md:whitespace-normal";
         
         if ($isActive) {
             $styleClass = "bg-blue-50 dark:bg-blue-900/30 text-blue-700 dark:text-blue-400 shadow-sm ring-1 ring-blue-200 dark:ring-blue-800 font-bold";
@@ -16,7 +16,7 @@ if (!function_exists('menuLink')) {
             $styleClass = "text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-700/50 hover:text-slate-900 dark:hover:text-slate-200";
         }
 
-        echo "<a href=\"$url\" class=\"$baseClass $styleClass\">
+        echo "<a href=\"$url\" " . ($isActive ? 'aria-current=\"page\" ' : '') . "class=\"$baseClass $styleClass\">
                 <span class=\"text-lg opacity-80 group-hover:opacity-100 transition-opacity\">$icon</span>
                 <span>$text</span>
               </a>";
@@ -43,17 +43,17 @@ if ($isAdmin) {
 }
 ?>
 
-<div class="w-full md:w-64 flex-shrink-0 space-y-6">
+<div class="w-full md:w-64 min-w-0 md:flex-shrink-0 space-y-6">
     
     <!-- 1. YONETICI MENUSU (Sadece ADMIN) -->
     <?php if ($isAdmin): ?>
     <div class="bg-white dark:bg-slate-900 rounded-2xl shadow-sm border border-slate-200 dark:border-slate-800 overflow-hidden transition-colors">
-        <div class="px-4 py-3 bg-slate-50 dark:bg-slate-800/80 border-b border-slate-100 dark:border-slate-800">
+        <div class="hidden md:block px-4 py-3 bg-slate-50 dark:bg-slate-800/80 border-b border-slate-100 dark:border-slate-800">
             <h2 class="text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider flex items-center gap-2">
                 🛠️ Yönetim Paneli
             </h2>
         </div>
-        <nav class="p-2 space-y-1">
+        <nav aria-label="Yönetim" class="p-2 flex gap-1 overflow-x-auto md:block md:space-y-1">
             <?php 
             menuLink("admin.php", "👥", "Kullanıcı Yönetimi", $current_page);
             menuLink("kategoriler.php", "🏷️", "Kategori Yönetimi", $current_page);
@@ -68,7 +68,7 @@ if ($isAdmin) {
     </div>
 
     <!-- 2. SISTEM DURUMU (Sadece ADMIN) -->
-    <div class="bg-white dark:bg-slate-900 rounded-2xl shadow-sm border border-slate-200 dark:border-slate-800 overflow-hidden transition-colors">
+    <div class="hidden md:block bg-white dark:bg-slate-900 rounded-2xl shadow-sm border border-slate-200 dark:border-slate-800 overflow-hidden transition-colors">
         <div class="px-4 py-3 bg-slate-50 dark:bg-slate-800/80 border-b border-slate-100 dark:border-slate-800">
             <h3 class="text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">
                 Sistem Durumu

@@ -213,6 +213,9 @@ $son1YilZam = abonelikSon1YilZamOrani($id, (float)$sub['price']);
             <a href="abonelikler.php" class="px-3.5 py-2 bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-400 border border-slate-200 dark:border-slate-700 text-xs font-semibold rounded-xl transition shadow-sm">
                 ← Listeye Dön
             </a>
+            <?php if ($canEdit): ?>
+            <button type="button" <?= jsIslem('silOnay', [(int)$sub['id'], $sub['title']]) ?> data-silince-git class="px-3.5 py-2 bg-rose-50 dark:bg-rose-500/10 text-rose-700 dark:text-rose-400 border border-rose-200 dark:border-rose-500/20 text-xs font-semibold rounded-xl transition">Sil</button>
+            <?php endif; ?>
         </div>
     </div>
     <?php if ($sub['is_trial'] && !empty($sub['trial_end_date']) && strtotime($sub['trial_end_date']) < strtotime('today')): ?>
@@ -1202,7 +1205,7 @@ $son1YilZam = abonelikSon1YilZamOrani($id, (float)$sub['price']);
                     </div>
                     <div>
                         <label class="block text-xs font-bold text-slate-400 mb-1">Pay Tutarı (TL)</label>
-                        <input id="swal_share_amount" class="swal2-input !m-0 !w-full !text-sm" placeholder="Örn: 50.00">
+                        <input id="swal_share_amount" inputmode="decimal" class="swal2-input !m-0 !w-full !text-sm" placeholder="Örn: 50.00">
                     </div>
                 </div>
             `,

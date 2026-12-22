@@ -156,6 +156,21 @@
         });
     };
 
+    window.silOnay = function (id, baslik) {
+        temaliSwal({
+            icon: 'warning', titleText: 'Abonelik silinsin mi?',
+            text: '"' + baslik + '" silinecek. Bu işlem geri alınamaz; ödemeleri geçmişte kalır.',
+            showCancelButton: true, confirmButtonText: 'Sil', cancelButtonText: 'Vazgeç',
+            confirmButtonColor: '#be123c', cancelButtonColor: '#64748b'
+        }).then(function (s) {
+            if (!s.isConfirmed) return;
+            ajaxGonder('sil_abonelik', { id: id }).then(function (data) {
+                if (!data.success) return hataGoster(data.message);
+                if (document.querySelector('[data-silince-git]')) window.location.replace('abonelikler.php'); else yenile();
+            });
+        });
+    };
+
     document.addEventListener('click', function (e) {
         if (!e.target.closest) return;
         var el = e.target.closest('[data-islem], [data-kopyala], [data-yenile], [data-deger-hedef]');

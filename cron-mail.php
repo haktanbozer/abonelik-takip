@@ -406,7 +406,8 @@ foreach ($users as $user) {
             }
 
             // A. Ekstre Kesildiği Gün Bildirimi
-            if ($currentDayOfMonth === (int)$card['statement_cut_day']) {
+            // (31 seçiliyse kısa aylarda ayın son günü)
+            if ($currentDayOfMonth === min((int)$card['statement_cut_day'], (int)date('t'))) {
                 $logTitle = "Kredi Kartı Ekstresi Kesildi: {$cardTitle}";
                 if (!isset($gonderilenler[$logTitle])) {
                     $uyariSayisi++;

@@ -1,7 +1,7 @@
 </main>
 
 <!-- Alt Bilgi (Footer) -->
-<footer class="border-t border-slate-200 dark:border-slate-800 bg-white/80 dark:bg-slate-900/60 py-6 text-center text-xs text-slate-500 dark:text-slate-400 transition-colors">
+<footer class="border-t border-slate-200 dark:border-slate-800 bg-white/80 dark:bg-slate-900/60 hidden xl:block py-6 text-center text-xs text-slate-500 dark:text-slate-400 transition-colors">
     <div class="max-w-7xl mx-auto px-4 flex flex-col sm:flex-row items-center justify-between gap-3">
         <div class="flex items-center gap-2">
             <span class="font-bold text-slate-800 dark:text-slate-200">Abonelik &amp; Fatura Takip</span>
@@ -66,34 +66,28 @@
 
     // 3. PWA Kurulum Butonu
     let deferredPrompt;
-    const pwaBtn = document.getElementById('pwa-install-btn');
+    const pwaDugmeleri = document.querySelectorAll('[data-pwa-yukle]');
+    const pwaGoster = (goster) => pwaDugmeleri.forEach(d => { d.hidden = !goster; });
 
     window.addEventListener('beforeinstallprompt', (e) => {
         e.preventDefault();
         deferredPrompt = e;
-        if (pwaBtn) {
-            pwaBtn.classList.remove('hidden');
-            pwaBtn.classList.add('inline-flex');
-        }
+        pwaGoster(true);
     });
-
-    if (pwaBtn) {
-        pwaBtn.addEventListener('click', async () => {
-            if (deferredPrompt) {
-                deferredPrompt.prompt();
-                const { outcome } = await deferredPrompt.userChoice;
-                if (outcome === 'accepted') {
-                    pwaBtn.classList.add('hidden');
-                }
-                deferredPrompt = null;
-            }
-        });
-    }
-
-    window.addEventListener('appinstalled', () => {
-        if (pwaBtn) pwaBtn.classList.add('hidden');
+    pwaDugmeleri.forEach(d => d.addEventListener('click', async () => {
+        if (!deferredPrompt) return;
+        deferredPrompt.prompt();
+        await deferredPrompt.userChoice;
         deferredPrompt = null;
-    });
+        pwaGoster(false);
+    }));
+    window.addEventListener('appinstalled', () => pwaGoster(false));
+
+    // Mobil menü: dışına dokununca kapanır
+    const menu = document.getElementById('menu');
+    document.querySelector('[data-menu-ac]').addEventListener('click', () => menu.showModal());
+    menu.addEventListener('click', (e) => { if (e.target === menu) menu.close(); });
+    menu.querySelector('[data-tema]').addEventListener('click', () => document.getElementById('theme-toggle').click());
 
     // 4. Global SweetAlert2 Bildirim Yardimcisi
     function toastBildirim(title, icon = 'success') {

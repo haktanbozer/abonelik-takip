@@ -24,3 +24,37 @@
 
 /* Koyu temada tarayıcının kendi simgeleri (takvim, ok) de açık renk olsun */
 .dark input, .dark select, .dark textarea { color-scheme: dark; }
+
+/* --- Telefon ve tablet --- */
+body { padding-left: env(safe-area-inset-left); padding-right: env(safe-area-inset-right); }
+
+.alt-menu {
+  position: fixed; inset: auto 0 0 0; z-index: 40;
+  display: flex; padding: 0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+}
+.alt-oge {
+  flex: 1 1 0; min-width: 0; min-height: 3.5rem;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+  font-size: 12px; line-height: 1;
+}
+.menu-kagidi {
+  position: fixed; inset: auto 0 0 0; margin: 0 auto; width: 100%; max-width: 32rem; max-height: 85vh; max-height: 85dvh; overflow-y: auto;
+  border-radius: 1.25rem 1.25rem 0 0; padding-bottom: env(safe-area-inset-bottom);
+}
+.menu-kagidi::backdrop { background: rgb(2 6 23 / .5); }
+.menu-satiri { display: flex; align-items: center; width: 100%; min-height: 3rem; padding: 0 1.25rem; font-size: 1rem; text-align: left; }
+.menu-satiri[hidden] { display: none; }
+.menu-satiri:active { background: rgb(148 163 184 / .2); }
+
+@media (max-width: 1279px) {
+  .alt-menulu { padding-bottom: calc(3.5rem + env(safe-area-inset-bottom)); }
+  /* iPhone, 16 pikselden küçük yazılı alana dokununca sayfayı büyütür */
+  input:not([type="checkbox"], [type="radio"], [type="file"]), select, textarea { font-size: 16px; }
+  input:not([type="checkbox"], [type="radio"], [type="hidden"]), select, button, summary { min-height: 44px; }
+  button { min-width: 44px; }
+  input[type="checkbox"], input[type="radio"] { width: 20px; height: 20px; flex-shrink: 0; }
+  main a[class*="rounded-xl"][class*="py-"], main a[class*="rounded-lg"][class*="py-"] { min-height: 44px; align-content: center; }
+  .text-\[9px\], .text-\[10px\], .text-\[11px\] { font-size: 12px; line-height: 1.35; }
+}
+@media (min-width: 1280px) { .alt-menu { display: none; } }
+@media print { .alt-menu { display: none; } }

@@ -613,7 +613,7 @@ require_once __DIR__ . '/header.php';
 
             <?php if ($isAdmin): ?>
             <div>
-                <label class="block text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-1.5">Kart Sahibi Üye *</label>
+                <label for="formUserId" class="block text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-1.5">Kart Sahibi Üye *</label>
                 <select name="user_id" id="formUserId" class="w-full p-2.5 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-slate-900 dark:text-white text-xs focus:ring-2 focus:ring-blue-500 outline-none">
                     <?php foreach ($allUsers as $u): ?>
                         <option value="<?= $u['id'] ?>" <?= ($u['id'] == $userId) ? 'selected' : '' ?>>
@@ -626,12 +626,12 @@ require_once __DIR__ . '/header.php';
 
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
-                    <label class="block text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-1.5">Banka Adı *</label>
+                    <label for="formBankName" class="block text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-1.5">Banka Adı *</label>
                     <input type="text" name="bank_name" id="formBankName" required placeholder="Örn: Garanti BBVA, İş Bankası"
                         class="w-full p-2.5 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-slate-900 dark:text-white text-xs focus:ring-2 focus:ring-blue-500 outline-none">
                 </div>
                 <div>
-                    <label class="block text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-1.5">Kart Adı *</label>
+                    <label for="formCardName" class="block text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-1.5">Kart Adı *</label>
                     <input type="text" name="card_name" id="formCardName" required placeholder="Örn: Bonus Platinum, Maximum"
                         class="w-full p-2.5 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-slate-900 dark:text-white text-xs focus:ring-2 focus:ring-blue-500 outline-none">
                 </div>
@@ -639,7 +639,7 @@ require_once __DIR__ . '/header.php';
 
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
-                    <label class="block text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-1.5">Şebeke (Network)</label>
+                    <label for="formCardNetwork" class="block text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-1.5">Şebeke (Network)</label>
                     <select name="card_network" id="formCardNetwork" class="w-full p-2.5 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-slate-900 dark:text-white text-xs focus:ring-2 focus:ring-blue-500 outline-none">
                         <option value="mastercard">Mastercard</option>
                         <option value="visa">Visa</option>
@@ -648,33 +648,33 @@ require_once __DIR__ . '/header.php';
                     </select>
                 </div>
                 <div>
-                    <label class="block text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-1.5">Son 4 Hanesi</label>
-                    <input type="text" name="card_last_4" id="formCardLast4" maxlength="4" placeholder="Örn: 4892"
+                    <label for="formCardLast4" class="block text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-1.5">Son 4 Hanesi</label>
+                    <input type="text" inputmode="numeric" name="card_last_4" id="formCardLast4" maxlength="4" placeholder="Örn: 4892"
                         class="w-full p-2.5 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-slate-900 dark:text-white text-xs focus:ring-2 focus:ring-blue-500 outline-none font-mono">
                 </div>
             </div>
 
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
-                    <label class="block text-xs font-bold text-blue-600 dark:text-blue-400 uppercase tracking-wider mb-1.5">Ekstre Kesim Günü (1-31) *</label>
-                    <input type="number" name="statement_cut_day" id="formStatementDay" min="1" max="31" required placeholder="Örn: 15"
+                    <label for="formStatementDay" class="block text-xs font-bold text-blue-600 dark:text-blue-400 uppercase tracking-wider mb-1.5">Ekstre Kesim Günü (1-31) *</label>
+                    <input type="number" inputmode="numeric" name="statement_cut_day" id="formStatementDay" min="1" max="31" required placeholder="Örn: 15"
                         class="w-full p-2.5 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-slate-900 dark:text-white text-xs focus:ring-2 focus:ring-blue-500 outline-none font-bold">
                 </div>
                 <div>
-                    <label class="block text-xs font-bold text-amber-600 dark:text-amber-400 uppercase tracking-wider mb-1.5">Son Ödeme Günü (1-31) *</label>
-                    <input type="number" name="due_day" id="formDueDay" min="1" max="31" required placeholder="Örn: 25"
+                    <label for="formDueDay" class="block text-xs font-bold text-amber-600 dark:text-amber-400 uppercase tracking-wider mb-1.5">Son Ödeme Günü (1-31) *</label>
+                    <input type="number" inputmode="numeric" name="due_day" id="formDueDay" min="1" max="31" required placeholder="Örn: 25"
                         class="w-full p-2.5 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-slate-900 dark:text-white text-xs focus:ring-2 focus:ring-amber-500 outline-none font-bold">
                 </div>
             </div>
 
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
-                    <label class="block text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-1.5">Kart Limiti (Opsiyonel)</label>
-                    <input type="number" step="0.01" name="limit_amount" id="formLimitAmount" placeholder="Örn: 50000"
+                    <label for="formLimitAmount" class="block text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-1.5">Kart Limiti (Opsiyonel)</label>
+                    <input type="number" step="0.01" inputmode="decimal" name="limit_amount" id="formLimitAmount" placeholder="Örn: 50000"
                         class="w-full p-2.5 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-slate-900 dark:text-white text-xs focus:ring-2 focus:ring-blue-500 outline-none">
                 </div>
                 <div>
-                    <label class="block text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-1.5">Kart Rengi</label>
+                    <label for="formColor" class="block text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-1.5">Kart Rengi</label>
                     <select name="color" id="formColor" class="w-full p-2.5 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-slate-900 dark:text-white text-xs focus:ring-2 focus:ring-blue-500 outline-none">
                         <option value="from-slate-800 to-slate-950">⚫ Platin / Karbon Siyahı</option>
                         <option value="from-amber-600 to-yellow-800">🟡 Bonus Altın Sarısı</option>
@@ -710,7 +710,7 @@ require_once __DIR__ . '/header.php';
 
             <?php if ($isAdmin): ?>
             <div>
-                <label class="block text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-1.5">Hesap Sahibi Üye *</label>
+                <label for="formBankUserId" class="block text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-1.5">Hesap Sahibi Üye *</label>
                 <select name="user_id" id="formBankUserId" class="w-full p-2.5 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-slate-900 dark:text-white text-xs focus:ring-2 focus:ring-emerald-500 outline-none">
                     <?php foreach ($allUsers as $u): ?>
                         <option value="<?= $u['id'] ?>" <?= ($u['id'] == $userId) ? 'selected' : '' ?>>
@@ -723,12 +723,12 @@ require_once __DIR__ . '/header.php';
 
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
-                    <label class="block text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-1.5">Hesap Tanımı / Başlık *</label>
+                    <label for="formAccountTitle" class="block text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-1.5">Hesap Tanımı / Başlık *</label>
                     <input type="text" name="title" id="formAccountTitle" required placeholder="Örn: Maaş Hesabı, Kira Hesabı"
                         class="w-full p-2.5 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-slate-900 dark:text-white text-xs focus:ring-2 focus:ring-emerald-500 outline-none">
                 </div>
                 <div>
-                    <label class="block text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-1.5">Banka Adı</label>
+                    <label for="formAccountBankName" class="block text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-1.5">Banka Adı</label>
                     <input type="text" name="bank_name" id="formAccountBankName" placeholder="Örn: Garanti BBVA, Enpara, İş Bankası"
                         class="w-full p-2.5 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-slate-900 dark:text-white text-xs focus:ring-2 focus:ring-emerald-500 outline-none">
                 </div>
@@ -736,14 +736,14 @@ require_once __DIR__ . '/header.php';
 
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
-                    <label class="block text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-1.5">Hesap Türü</label>
+                    <label for="formAccountType" class="block text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-1.5">Hesap Türü</label>
                     <select name="card_type" id="formAccountType" class="w-full p-2.5 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-slate-900 dark:text-white text-xs focus:ring-2 focus:ring-emerald-500 outline-none">
                         <option value="bank_transfer">Vadesiz TL Hesabı (EFT / Otomatik Talimat)</option>
                     </select>
                 </div>
                 <div>
-                    <label class="block text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-1.5">Son 4 Hane veya IBAN Sonu</label>
-                    <input type="text" name="card_last_4" id="formAccountLast4" maxlength="4" placeholder="Örn: 9021"
+                    <label for="formAccountLast4" class="block text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-1.5">Son 4 Hane veya IBAN Sonu</label>
+                    <input type="text" inputmode="numeric" name="card_last_4" id="formAccountLast4" maxlength="4" placeholder="Örn: 9021"
                         class="w-full p-2.5 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-slate-900 dark:text-white text-xs focus:ring-2 focus:ring-emerald-500 outline-none font-mono">
                 </div>
             </div>

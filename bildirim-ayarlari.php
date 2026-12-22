@@ -304,7 +304,7 @@ require_once __DIR__ . '/header.php';
                         <?= csrfAlaniniEkle() ?>
                         <input type="hidden" name="active_tab" value="<?= htmlspecialchars($activeTab) ?>">
                         <input type="hidden" name="kategori" value="<?= htmlspecialchars($activeTab) ?>">
-                        <input type="number" name="gun" placeholder="<?= $tabPlaceholder ?>" required min="1" max="730" class="flex-1 p-2.5 border rounded-lg focus:ring-2 focus:ring-blue-500 outline-none dark:bg-slate-700 dark:border-slate-600 dark:text-white text-sm transition-colors font-semibold">
+                        <input type="number" inputmode="numeric" aria-label="Gün sayısı" name="gun" placeholder="<?= $tabPlaceholder ?>" required min="1" max="730" class="flex-1 p-2.5 border rounded-lg focus:ring-2 focus:ring-blue-500 outline-none dark:bg-slate-700 dark:border-slate-600 dark:text-white text-sm transition-colors font-semibold">
                         <button type="submit" name="ekle_esik" value="1" class="bg-blue-600 hover:bg-blue-700 text-white px-5 py-2.5 rounded-lg font-bold text-sm shadow-md shadow-blue-500/20 transition whitespace-nowrap">
                             Kuralı Ekle
                         </button>

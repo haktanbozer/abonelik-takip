@@ -209,23 +209,23 @@ if ($sonrakiAy > 12) { $sonrakiAy = 1; $sonrakiYil++; }
         </div>
 
         <div class="flex items-center gap-3">
-            <div class="flex items-center bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-1 shadow-sm">
-                <a href="fatura-takvimi.php?ay=<?= $oncekiAy ?>&yil=<?= $oncekiYil ?>" 
-                    class="p-2 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white rounded-xl transition">
+            <div class="flex items-center bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-1 shadow-sm flex-1 sm:flex-none justify-between">
+                <a aria-label="Önceki ay" href="fatura-takvimi.php?ay=<?= $oncekiAy ?>&yil=<?= $oncekiYil ?>" 
+                    class="p-3 xl:p-2 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white rounded-xl transition">
                     <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"></path></svg>
                 </a>
-                <span class="px-4 text-xs sm:text-sm font-bold text-slate-900 dark:text-white">
+                <span class="px-1 sm:px-4 whitespace-nowrap text-sm font-bold text-slate-900 dark:text-white">
                     <?= $ayAdi ?> <?= $seciliYil ?>
                 </span>
-                <a href="fatura-takvimi.php?ay=<?= $sonrakiAy ?>&yil=<?= $sonrakiYil ?>" 
-                    class="p-2 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white rounded-xl transition">
+                <a aria-label="Sonraki ay" href="fatura-takvimi.php?ay=<?= $sonrakiAy ?>&yil=<?= $sonrakiYil ?>" 
+                    class="p-3 xl:p-2 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white rounded-xl transition">
                     <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"></path></svg>
                 </a>
             </div>
 
             <div class="p-2.5 bg-blue-50 dark:bg-blue-500/10 border border-blue-200 dark:border-blue-500/20 rounded-2xl text-xs">
-                <span class="text-slate-500 dark:text-slate-400">Bu Ay Toplam:</span>
-                <strong class="text-blue-600 dark:text-blue-400 font-bold ml-1"><?= dovizMetni($buAyToplamlari) ?></strong>
+                <span class="block sm:inline text-slate-600 dark:text-slate-400">Bu ay toplam:</span>
+                <strong class="text-blue-600 dark:text-blue-400 font-bold sm:ml-1 whitespace-nowrap"><?= dovizMetni($buAyToplamlari) ?></strong>
             </div>
         </div>
     </div>

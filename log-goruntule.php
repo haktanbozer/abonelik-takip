@@ -66,7 +66,7 @@ if ($seciliLog && in_array($seciliLog, $logDosyalari, true)) {
     <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 shadow-sm flex flex-col sm:flex-row items-center justify-between gap-3 transition-colors">
         <form method="GET" class="flex items-center gap-2 w-full sm:w-auto">
             <label class="text-xs font-bold text-slate-700 dark:text-slate-400">Log Dosyası:</label>
-            <select name="dosya" data-otomatik-gonder class="p-2 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-xs text-slate-900 dark:text-white outline-none">
+            <select aria-label="Log dosyası" name="dosya" data-otomatik-gonder class="p-2 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-xs text-slate-900 dark:text-white outline-none">
                 <?php foreach ($logDosyalari as $ld): ?>
                     <option value="<?= htmlspecialchars($ld) ?>" <?= $seciliLog === $ld ? 'selected' : '' ?>>
                         <?= htmlspecialchars($ld) ?>

@@ -342,7 +342,7 @@ if ($budgetPercent > 100) {
         <p class="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-1">Sabit giderleriniz, taahhüt alarmlarınız ve yaklaşan ödemeleriniz.</p>
     </div>
     <div class="flex items-center gap-2">
-        <a href="abonelik-ekle.php" class="px-4 py-2 bg-blue-600 hover:bg-blue-700 active:bg-blue-800 text-white rounded-xl text-xs font-bold transition flex items-center gap-1.5 shadow-md shadow-blue-600/20">
+        <a href="abonelik-ekle.php" class="px-4 py-2 bg-blue-600 hover:bg-blue-700 active:bg-blue-800 text-white rounded-xl text-xs font-bold transition hidden xl:flex items-center gap-1.5 shadow-md shadow-blue-600/20">
             <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M12 4v16m8-8H4"></path></svg>
             <span>Abonelik Ekle</span>
         </a>
@@ -516,7 +516,7 @@ if ($budgetPercent > 100) {
                 <form id="form-update-budget" data-butce-formu class="flex flex-col sm:flex-row items-center gap-2.5">
                     <input type="hidden" name="csrf_token" value="<?= $_SESSION['csrf_token'] ?? '' ?>">
                     <div class="relative w-full sm:w-64">
-                        <input type="number" step="0.01" min="0" name="monthly_budget" id="input_monthly_budget" value="<?= htmlspecialchars((string)$userMonthlyBudget) ?>" placeholder="Örn: 3500.00" required
+                        <input type="number" step="0.01" min="0" inputmode="decimal" aria-label="Aylık bütçe (TL)" name="monthly_budget" id="input_monthly_budget" value="<?= htmlspecialchars((string)$userMonthlyBudget) ?>" placeholder="Örn: 3500.00" required
                             class="w-full p-2.5 pl-8 bg-slate-50 dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-xl text-slate-900 dark:text-white text-xs font-bold focus:ring-2 focus:ring-blue-500 outline-none">
                         <span class="absolute left-3 top-2.5 text-slate-400 font-bold text-xs">₺</span>
                     </div>
@@ -592,7 +592,7 @@ if ($budgetPercent > 100) {
                 <form id="form-first-budget" data-butce-formu class="flex items-center gap-2 shrink-0">
                     <input type="hidden" name="csrf_token" value="<?= $_SESSION['csrf_token'] ?? '' ?>">
                     <div class="relative w-44 sm:w-48">
-                        <input type="number" step="0.01" min="1" name="monthly_budget" placeholder="Örn: 3500" required
+                        <input type="number" step="0.01" min="1" inputmode="decimal" aria-label="Aylık bütçe (TL)" name="monthly_budget" placeholder="Örn: 3500" required
                             class="w-full p-2.5 pl-8 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-xl text-slate-900 dark:text-white text-xs font-bold focus:ring-2 focus:ring-blue-500 outline-none">
                         <span class="absolute left-3 top-2.5 text-slate-400 font-bold text-xs">₺</span>
                     </div>
@@ -870,7 +870,7 @@ if ($budgetPercent > 100) {
             <h2 class="text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">
                 <span>Yaklaşan Ödemeler (10 Gün)</span>
             </h2>
-            <a href="abonelikler.php" class="text-xs text-blue-600 dark:text-blue-400 hover:text-blue-700 dark:hover:text-blue-300 font-semibold transition">
+            <a href="abonelikler.php" class="py-3 -my-3 whitespace-nowrap text-xs text-blue-600 dark:text-blue-400 hover:text-blue-700 dark:hover:text-blue-300 font-semibold transition">
                 Tümünü Gör &rarr;
             </a>
         </div>
@@ -894,7 +894,7 @@ if ($budgetPercent > 100) {
                                 <?= mb_substr($item['title'], 0, 1) ?>
                             </div>
                             <div>
-                                <a href="abonelik-detay.php?id=<?= $item['id'] ?>" class="text-sm font-bold text-slate-900 dark:text-white hover:text-blue-600 dark:hover:text-blue-400 transition block">
+                                <a href="abonelik-detay.php?id=<?= $item['id'] ?>" class="text-sm font-bold text-slate-900 dark:text-white hover:text-blue-600 dark:hover:text-blue-400 transition block py-3 -my-2">
                                     <?= htmlspecialchars($item['title']) ?>
                                 </a>
                                 <div class="text-xs text-slate-500 dark:text-slate-400 flex flex-wrap items-center gap-2 mt-0.5">
@@ -915,7 +915,7 @@ if ($budgetPercent > 100) {
                         ?>
                         <div class="text-right">
                             <div class="text-sm font-bold text-slate-900 dark:text-white flex items-center justify-end gap-1">
-                                <span><?= paraFormat($itemPrice, $item['currency']) ?></span>
+                                <span class="whitespace-nowrap"><?= paraFormat($itemPrice, $item['currency']) ?></span>
                                 <?php if ($isTaksitItem): ?>
                                     <span class="text-[9px] bg-amber-500/10 text-amber-600 dark:text-amber-400 px-1 py-0.5 rounded font-bold border border-amber-500/20" title="<?= (int)($item['ins_installment_count'] ?? 1) ?> Taksit">Taksit</span>
                                 <?php endif; ?>

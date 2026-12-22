@@ -150,17 +150,17 @@ try {
 ?>
 
 <!-- Ust Baslik & Arama/Filtre Cubugu -->
-<div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-6">
+<div class="flex items-center justify-between gap-4 mb-4 sm:mb-6">
     <div>
-        <h1 class="text-2xl font-bold text-slate-900 dark:text-white tracking-tight">Tüm Abonelik ve Faturalar</h1>
-        <p class="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-1">Kayıtlı toplam <?= count($subscriptions) ?> harcama kalemi listeleniyor.</p>
+        <h1 class="text-2xl font-bold text-slate-900 dark:text-white tracking-tight"><span class="sm:hidden">Abonelikler</span><span class="hidden sm:inline">Tüm Abonelik ve Faturalar</span></h1>
+        <p class="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-1"><?= count($subscriptions) ?> kayıt listeleniyor.</p>
     </div>
     <div class="flex items-center gap-2">
-        <a href="excel-export.php<?= !empty($aktifKonumId) ? '?location_id=' . (int)$aktifKonumId : '' ?>" class="px-3.5 py-2 bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-semibold transition flex items-center gap-1.5 shadow-sm" title="<?= !empty($aktifKonumAd) ? htmlspecialchars($aktifKonumAd) . ' Listesini Dışa Aktar' : 'Excel Dışa Aktar' ?>">
+        <a href="excel-export.php<?= !empty($aktifKonumId) ? '?location_id=' . (int)$aktifKonumId : '' ?>" class="px-3.5 py-2 min-h-11 md:min-h-0 bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-semibold transition flex items-center gap-1.5 shadow-sm" title="<?= !empty($aktifKonumAd) ? htmlspecialchars($aktifKonumAd) . ' Listesini Dışa Aktar' : 'Excel Dışa Aktar' ?>">
             <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path></svg>
             <span>Excel</span>
         </a>
-        <a href="abonelik-ekle.php" class="px-4 py-2 bg-blue-600 hover:bg-blue-700 active:bg-blue-800 text-white rounded-xl text-xs font-bold transition flex items-center gap-1.5 shadow-lg shadow-blue-600/20">
+        <a href="abonelik-ekle.php" class="px-4 py-2 bg-blue-600 hover:bg-blue-700 active:bg-blue-800 text-white rounded-xl text-xs font-bold transition hidden md:flex items-center gap-1.5 shadow-lg shadow-blue-600/20">
             <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M12 4v16m8-8H4"></path></svg>
             <span>Yeni Ekle</span>
         </a>
@@ -173,7 +173,7 @@ try {
     <!-- Tur Sekmeleri (Mekana Gore Dinamik) -->
     <div class="flex items-center gap-1 overflow-x-auto w-full md:w-auto pb-1 md:pb-0 text-xs">
         <a href="abonelikler.php?type=all&status=<?= urlencode($filterStatus) ?>" 
-            class="px-3 py-1.5 rounded-xl transition whitespace-nowrap <?= $filterType === 'all' ? 'bg-blue-600 text-white font-bold' : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800' ?>">
+            class="px-3 py-1.5 min-h-11 md:min-h-0 flex items-center rounded-xl text-sm md:text-xs transition whitespace-nowrap <?= $filterType === 'all' ? 'bg-blue-600 text-white font-bold' : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800' ?>">
             Tümü
         </a>
         
@@ -189,39 +189,39 @@ try {
 
         <?php if ($isAll || $isDijital): ?>
         <a href="abonelikler.php?type=digital&status=<?= urlencode($filterStatus) ?>" 
-            class="px-3 py-1.5 rounded-xl transition whitespace-nowrap <?= $filterType === 'digital' ? 'bg-blue-600 text-white font-bold' : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800' ?>">
+            class="px-3 py-1.5 min-h-11 md:min-h-0 flex items-center rounded-xl text-sm md:text-xs transition whitespace-nowrap <?= $filterType === 'digital' ? 'bg-blue-600 text-white font-bold' : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800' ?>">
             💻 Dijital
         </a>
         <?php endif; ?>
 
         <?php if ($isAll || $isEv): ?>
         <a href="abonelikler.php?type=utility&status=<?= urlencode($filterStatus) ?>" 
-            class="px-3 py-1.5 rounded-xl transition whitespace-nowrap <?= $filterType === 'utility' ? 'bg-blue-600 text-white font-bold' : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800' ?>">
+            class="px-3 py-1.5 min-h-11 md:min-h-0 flex items-center rounded-xl text-sm md:text-xs transition whitespace-nowrap <?= $filterType === 'utility' ? 'bg-blue-600 text-white font-bold' : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800' ?>">
             ⚡ Faturalar
         </a>
         <a href="abonelikler.php?type=telecom&status=<?= urlencode($filterStatus) ?>" 
-            class="px-3 py-1.5 rounded-xl transition whitespace-nowrap <?= $filterType === 'telecom' ? 'bg-blue-600 text-white font-bold' : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800' ?>">
+            class="px-3 py-1.5 min-h-11 md:min-h-0 flex items-center rounded-xl text-sm md:text-xs transition whitespace-nowrap <?= $filterType === 'telecom' ? 'bg-blue-600 text-white font-bold' : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800' ?>">
             📡 Telekom / İnternet
         </a>
         <?php endif; ?>
         
         <?php if ($isAll || $isSigorta): ?>
         <a href="abonelikler.php?type=insurance&status=<?= urlencode($filterStatus) ?>" 
-            class="px-3 py-1.5 rounded-xl transition whitespace-nowrap <?= $filterType === 'insurance' ? 'bg-rose-600 text-white font-bold' : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800' ?>">
+            class="px-3 py-1.5 min-h-11 md:min-h-0 flex items-center rounded-xl text-sm md:text-xs transition whitespace-nowrap <?= $filterType === 'insurance' ? 'bg-rose-600 text-white font-bold' : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800' ?>">
             🛡️ Sigorta &amp; Poliçeler
         </a>
         <?php endif; ?>
         
         <?php if ($isAll || $isBes): ?>
         <a href="abonelikler.php?type=bes&status=<?= urlencode($filterStatus) ?>" 
-            class="px-3 py-1.5 rounded-xl transition whitespace-nowrap <?= $filterType === 'bes' ? 'bg-cyan-600 text-white font-bold' : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800' ?>">
+            class="px-3 py-1.5 min-h-11 md:min-h-0 flex items-center rounded-xl text-sm md:text-xs transition whitespace-nowrap <?= $filterType === 'bes' ? 'bg-cyan-600 text-white font-bold' : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800' ?>">
             📈 Bireysel Emeklilik (BES)
         </a>
         <?php endif; ?>
         
         <?php if ($isAll || $isArac): ?>
         <a href="abonelikler.php?type=vehicle&status=<?= urlencode($filterStatus) ?>" 
-            class="px-3 py-1.5 rounded-xl transition whitespace-nowrap <?= $filterType === 'vehicle' ? 'bg-blue-600 text-white font-bold' : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800' ?>">
+            class="px-3 py-1.5 min-h-11 md:min-h-0 flex items-center rounded-xl text-sm md:text-xs transition whitespace-nowrap <?= $filterType === 'vehicle' ? 'bg-blue-600 text-white font-bold' : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800' ?>">
             🚗 Araç
         </a>
         <?php endif; ?>
@@ -233,8 +233,8 @@ try {
         <input type="hidden" name="status" value="<?= htmlspecialchars($filterStatus) ?>">
         
         <?php if ($isAdmin && !empty($allUsers)): ?>
-        <select name="payer" data-otomatik-gonder
-            class="px-2.5 py-1.5 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-xs text-slate-700 dark:text-slate-300 focus:ring-2 focus:ring-blue-500 outline-none">
+        <select name="payer" data-otomatik-gonder aria-label="Ödeyen üye"
+            class="w-full md:w-auto px-2.5 py-1.5 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-xs text-slate-700 dark:text-slate-300 focus:ring-2 focus:ring-blue-500 outline-none">
             <option value="all" <?= $filterPayer === 'all' ? 'selected' : '' ?>>👥 Tüm Üyeler</option>
             <option value="me" <?= $filterPayer === 'me' ? 'selected' : '' ?>>👤 Sadece Ben</option>
             <?php foreach ($allUsers as $u): 
@@ -247,10 +247,10 @@ try {
         </select>
         <?php endif; ?>
 
-        <div class="relative w-full md:w-48">
-            <input type="text" name="q" value="<?= htmlspecialchars($search) ?>" placeholder="Abonelik ara..."
+        <div class="relative flex-1 min-w-0 md:flex-none md:w-48">
+            <input type="search" name="q" aria-label="Abonelik ara" enterkeyhint="search" value="<?= htmlspecialchars($search) ?>" placeholder="Abonelik ara..."
                 class="w-full pl-8 pr-3 py-1.5 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-xs text-slate-900 dark:text-white placeholder-slate-400 dark:placeholder-slate-500 focus:ring-2 focus:ring-blue-500 outline-none">
-            <svg class="w-3.5 h-3.5 text-slate-400 dark:text-slate-500 absolute left-2.5 top-2.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+            <svg class="w-3.5 h-3.5 text-slate-400 dark:text-slate-500 absolute left-2.5 top-1/2 -translate-y-1/2" fill="none" stroke="currentColor" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
         </div>
         <button type="submit" class="px-3 py-1.5 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-800 dark:text-white border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-semibold transition">
             Ara
@@ -272,8 +272,49 @@ try {
     </div>
 <?php else: ?>
 
+    <!-- Telefonda: tarihe göre gruplu kısa liste; ayrıntı ve düzenleme detay sayfasında -->
+    <div class="md:hidden space-y-5">
+        <?php
+        $grupAdlari = ['gecikti' => 'Tarihi geçenler', 'hafta' => 'Önümüzdeki 7 gün', 'sonra' => 'Daha sonra', 'tarihsiz' => 'Tarihi olmayanlar', 'paused' => 'Dondurulanlar', 'canceled' => 'İptal edilenler'];
+        $gruplar = array_fill_keys(array_keys($grupAdlari), []);
+        foreach ($subscriptions as $sub) {
+            $kalan = kalanGunHesapla($sub['next_payment_date']);
+            $grup = $sub['status'] !== 'active' ? $sub['status'] : ($kalan === null ? 'tarihsiz' : ($kalan < 0 ? 'gecikti' : ($kalan <= 7 ? 'hafta' : 'sonra')));
+            $gruplar[isset($gruplar[$grup]) ? $grup : 'canceled'][] = [$sub, $kalan];
+        }
+        foreach (array_filter($gruplar) as $grup => $satirlar):
+        ?>
+        <section>
+            <h2 class="mb-2 text-sm font-bold <?= $grup === 'gecikti' ? 'text-rose-700 dark:text-rose-400' : 'text-slate-600 dark:text-slate-400' ?>"><?= $grupAdlari[$grup] ?> (<?= count($satirlar) ?>)</h2>
+            <ul class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl divide-y divide-slate-100 dark:divide-slate-800 shadow-sm">
+                <?php foreach ($satirlar as list($sub, $kalan)):
+                    $taksitli = $sub['category_type'] === 'insurance' && $sub['ins_payment_type'] === 'installment' && !empty($sub['ins_installment_amount']);
+                    $tarihMetni = $kalan === null ? ($sub['category_name'] ?? '') : ($kalan < 0 ? abs($kalan) . ' gün geçti' : ($kalan === 0 ? 'Bugün' : ($kalan <= 7 ? "{$kalan} gün kaldı" : tarihFormat($sub['next_payment_date']))));
+                    $odenebilir = in_array($grup, ['gecikti', 'hafta'], true) && ($isAdmin || $sub['user_id'] == $userId || $sub['payer_user_id'] == $userId);
+                ?>
+                <li class="flex items-center">
+                    <a href="abonelik-detay.php?id=<?= (int)$sub['id'] ?>" class="flex-1 min-w-0 flex items-center gap-3 py-3 pl-4 <?= $odenebilir ? 'pr-2' : 'pr-4' ?>">
+                        <span class="min-w-0 flex-1">
+                            <span class="block truncate text-base font-semibold text-slate-900 dark:text-white"><?= htmlspecialchars($sub['title']) ?></span>
+                            <span class="block truncate text-sm <?= $grup === 'gecikti' ? 'font-semibold text-rose-700 dark:text-rose-400' : ($kalan !== null && $kalan <= 1 && $grup === 'hafta' ? 'font-semibold text-amber-700 dark:text-amber-400' : 'text-slate-600 dark:text-slate-400') ?>"><?= htmlspecialchars($tarihMetni) ?></span>
+                        </span>
+                        <span class="flex-shrink-0 text-right">
+                            <span class="block whitespace-nowrap font-bold text-slate-900 dark:text-white"><?= paraFormat($taksitli ? $sub['ins_installment_amount'] : $sub['price'], $sub['currency']) ?></span>
+                            <?php if (!empty($priceHikes[$sub['id']])): ?><span class="block text-xs font-semibold text-rose-700 dark:text-rose-400">+%<?= $priceHikes[$sub['id']] ?> zam</span><?php elseif ($sub['billing_cycle'] === 'annual'): ?><span class="block text-xs text-slate-600 dark:text-slate-400">yıllık</span><?php endif; ?>
+                        </span>
+                    </a>
+                    <?php if ($odenebilir): ?>
+                    <button type="button" <?= jsIslem('odendiIsaretle', [(int)$sub['id'], $sub['title']]) ?> aria-label="<?= htmlspecialchars($sub['title']) ?> ödendi" class="flex-shrink-0 mr-2 w-11 h-11 rounded-xl bg-emerald-50 dark:bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 text-lg font-bold">✓</button>
+                    <?php endif; ?>
+                </li>
+                <?php endforeach; ?>
+            </ul>
+        </section>
+        <?php endforeach; ?>
+    </div>
+
     <!-- Kart Grid Gorunumu -->
-    <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+    <div class="hidden md:grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
         <?php foreach ($subscriptions as $sub): 
             $kalanGun = kalanGunHesapla($sub['next_payment_date']);
             $taahhutKalan = kalanGunHesapla($sub['commitment_end']);
@@ -538,47 +579,5 @@ try {
     </div>
 
 <?php endif; ?>
-
-<script nonce="<?= cspNonce() ?>">
-    function silOnay(id, baslik) {
-        Swal.fire({
-            title: 'Aboneliği Sil?',
-            text: `"${baslik}" kaydını silmek istediğinize emin misiniz? Bu işlem geri alınamaz. Kayıtlı ödemeleri ödeme geçmişinde kalır.`,
-            icon: 'warning',
-            showCancelButton: true,
-            confirmButtonColor: '#ef4444',
-            cancelButtonColor: '#334155',
-            confirmButtonText: 'Evet, Sil',
-            cancelButtonText: 'Vazgeç',
-            background: document.documentElement.classList.contains('dark') ? '#0f172a' : '#ffffff',
-            color: document.documentElement.classList.contains('dark') ? '#f8fafc' : '#0f172a'
-        }).then((result) => {
-            if (result.isConfirmed) {
-                // AJAX ile sil
-                fetch('ajax.php?action=sil_abonelik', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-                    body: `id=${id}&csrf_token=<?= $_SESSION['csrf_token'] ?>`
-                })
-                .then(r => r.json())
-                .then(data => {
-                    if (data.success) {
-                        Swal.fire({
-                            icon: 'success',
-                            title: 'Silindi',
-                            text: 'Abonelik başarıyla silindi.',
-                            showConfirmButton: false,
-                            timer: 1500
-                        }).then(() => window.location.reload());
-                    } else {
-                        Swal.fire({ titleText: 'Hata', text: data.message || 'Silme işlemi başarısız', icon: 'error' });
-                    }
-                })
-                .catch(() => Swal.fire({ titleText: 'Hata', text: 'İstek gerçekleştirilemedi', icon: 'error' }));
-            }
-        });
-    }
-
-</script>
 
 <?php require_once __DIR__ . '/footer.php'; ?>
