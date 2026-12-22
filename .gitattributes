@@ -1,0 +1,8 @@
+* text=auto eol=lf
+*.bat text eol=crlf
+*.png binary
+
+# "Download ZIP" ve sürüm arşivlerine girmez; canlı sunucuda gerekmez
+/tests export-ignore
+/.github export-ignore
+/.gitattributes export-ignore

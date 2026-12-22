@@ -8,7 +8,9 @@
             <span>&bull;</span>
             <span>Kişisel Finans &amp; Abonelik Asistanı</span>
         </div>
-        <div class="flex items-center gap-4 text-slate-600 dark:text-slate-400">
+        <div class="flex flex-wrap justify-center items-center gap-4 text-slate-600 dark:text-slate-400">
+            <a href="odeme-gecmisi.php" class="hover:text-blue-600 dark:hover:text-blue-400 transition">Ödeme Geçmişi</a>
+            <a href="raporlar.php" class="hover:text-blue-600 dark:hover:text-blue-400 transition">Raporlar</a>
             <a href="bildirim-gecmisi.php" class="hover:text-blue-600 dark:hover:text-blue-400 transition">Bildirim Geçmişi</a>
             <a href="profil.php" class="hover:text-blue-600 dark:hover:text-blue-400 transition">Ayarlar</a>
         </div>
@@ -16,7 +18,7 @@
 </footer>
 
 <!-- PWA & Tema Yonetim Scriptleri -->
-<script>
+<script nonce="<?= cspNonce() ?>">
     // 1. Tema Degistirme Mantigi
     function guncelleTemaIkonlari() {
         const isDark = document.documentElement.classList.contains('dark');

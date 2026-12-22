@@ -82,7 +82,7 @@ require_once __DIR__ . '/header.php';
                     <span>Yönetici Filtresi:</span>
                 </div>
                 <form method="GET" class="flex items-center gap-2">
-                    <select name="filter_user" onchange="this.form.submit()" class="p-2 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-xs text-slate-900 dark:text-white outline-none focus:ring-1 focus:ring-blue-500">
+                    <select name="filter_user" data-otomatik-gonder class="p-2 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-xs text-slate-900 dark:text-white outline-none focus:ring-1 focus:ring-blue-500">
                         <option value="0">Tüm Üyelerin Bildirimleri</option>
                         <?php foreach ($userList as $u): ?>
                             <option value="<?= $u['id'] ?>" <?= ($filterUserId === (int)$u['id']) ? 'selected' : '' ?>>

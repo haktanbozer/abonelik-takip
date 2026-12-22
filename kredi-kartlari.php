@@ -25,7 +25,8 @@ if (isset($_GET['format']) && $_GET['format'] === 'json') {
 
         echo json_encode(['status' => 'success', 'cards' => $cList, 'accounts' => $pList]);
     } catch (Exception $e) {
-        echo json_encode(['status' => 'error', 'message' => $e->getMessage()]);
+        sistemLogla("Ödeme aracı listesi hatası: " . $e->getMessage(), 'ERROR');
+        echo json_encode(['status' => 'error', 'message' => 'Liste alınamadı.']);
     }
     exit;
 }
@@ -51,7 +52,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $cardLast4 = trim($_POST['card_last_4'] ?? '');
         $statementCutDay = (int)($_POST['statement_cut_day'] ?? 1);
         $dueDay = (int)($_POST['due_day'] ?? 10);
-        $limitAmount = !empty($_POST['limit_amount']) ? (float)str_replace(',', '.', $_POST['limit_amount']) : null;
+        $limitAmount = tutarOku($_POST['limit_amount'] ?? '');
         $color = str_replace('slate-850', 'slate-800', $_POST['color'] ?? 'from-slate-800 to-slate-950');
         $cardOwnerId = ($isAdmin && !empty($_POST['user_id'])) ? (int)$_POST['user_id'] : $userId;
 
@@ -91,7 +92,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $cardLast4 = trim($_POST['card_last_4'] ?? '');
         $statementCutDay = (int)($_POST['statement_cut_day'] ?? 1);
         $dueDay = (int)($_POST['due_day'] ?? 10);
-        $limitAmount = !empty($_POST['limit_amount']) ? (float)str_replace(',', '.', $_POST['limit_amount']) : null;
+        $limitAmount = tutarOku($_POST['limit_amount'] ?? '');
         $color = str_replace('slate-850', 'slate-800', $_POST['color'] ?? 'from-slate-800 to-slate-950');
         $cardOwnerId = ($isAdmin && !empty($_POST['user_id'])) ? (int)$_POST['user_id'] : $userId;
 
@@ -116,7 +117,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 guvenliYonlendir("kredi-kartlari.php?tab=cards&msg=updated");
             } catch (Exception $e) {
                 sistemLogla("Kart güncelleme hatası: " . $e->getMessage(), 'ERROR');
-                $error = "Kart güncellenirken bir hata oluştu: " . $e->getMessage();
+                $error = "Kart güncellenirken bir hata oluştu.";
             }
         }
     } 
@@ -124,17 +125,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     elseif ($action === 'delete' || $action === 'delete_card') {
         $cardId = (int)($_POST['card_id'] ?? 0);
         try {
-            // Bağlı aboneliklerin referansını temizle
-            $stmtUnlink = $pdo->prepare("UPDATE subscriptions SET credit_card_id = NULL WHERE credit_card_id = ?");
-            $stmtUnlink->execute([$cardId]);
-
-            $stmt = $pdo->prepare("DELETE FROM credit_cards WHERE id = ?" . ($isAdmin ? "" : " AND user_id = ?"));
-            $stmt->execute($isAdmin ? [$cardId] : [$cardId, $userId]);
-            sistemLogla("Kredi Kartı Silindi (ID: {$cardId})", 'WARNING');
+            if (odemeAraciSil('credit_card', $cardId, $userId, $isAdmin)) {
+                sistemLogla("Kredi Kartı Silindi (ID: {$cardId})", 'WARNING');
+            }
             guvenliYonlendir("kredi-kartlari.php?tab=cards&msg=deleted");
         } catch (Exception $e) {
             sistemLogla("Kart silme hatası: " . $e->getMessage(), 'ERROR');
-            $error = "Kart silinirken bir hata oluştu: " . $e->getMessage();
+            $error = "Kart silinirken bir hata oluştu.";
         }
     }
     // 4. BANKA HESABI EKLE
@@ -167,7 +164,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 guvenliYonlendir("kredi-kartlari.php?tab=bank&msg=bank_added");
             } catch (Exception $e) {
                 sistemLogla("Banka hesabı ekleme hatası: " . $e->getMessage(), 'ERROR');
-                $error = "Banka hesabı kaydedilirken hata oluştu: " . $e->getMessage();
+                $error = "Banka hesabı kaydedilirken hata oluştu.";
             }
         }
     }
@@ -201,7 +198,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 guvenliYonlendir("kredi-kartlari.php?tab=bank&msg=bank_updated");
             } catch (Exception $e) {
                 sistemLogla("Banka hesabı güncelleme hatası: " . $e->getMessage(), 'ERROR');
-                $error = "Hesap güncellenirken hata oluştu: " . $e->getMessage();
+                $error = "Hesap güncellenirken hata oluştu.";
             }
         }
     }
@@ -209,17 +206,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     elseif ($action === 'delete_bank') {
         $bankId = (int)($_POST['bank_id'] ?? 0);
         try {
-            // Bağlı aboneliklerin referansını temizle
-            $stmtUnlink = $pdo->prepare("UPDATE subscriptions SET payment_method_id = NULL WHERE payment_method_id = ?");
-            $stmtUnlink->execute([$bankId]);
-
-            $stmt = $pdo->prepare("DELETE FROM payment_methods WHERE id = ?" . ($isAdmin ? "" : " AND user_id = ?"));
-            $stmt->execute($isAdmin ? [$bankId] : [$bankId, $userId]);
-            sistemLogla("Banka Hesabı Silindi (ID: {$bankId})", 'WARNING');
+            if (odemeAraciSil('payment_method', $bankId, $userId, $isAdmin)) {
+                sistemLogla("Banka Hesabı Silindi (ID: {$bankId})", 'WARNING');
+            }
             guvenliYonlendir("kredi-kartlari.php?tab=bank&msg=bank_deleted");
         } catch (Exception $e) {
             sistemLogla("Banka hesabı silme hatası: " . $e->getMessage(), 'ERROR');
-            $error = "Hesap silinirken hata oluştu: " . $e->getMessage();
+            $error = "Hesap silinirken hata oluştu.";
         }
     }
 }
@@ -229,13 +222,7 @@ try {
     $whereSql = $isAdmin ? "1=1" : "c.user_id = ?";
     $stmtCards = $pdo->prepare("
         SELECT c.*, u.full_name as owner_name, u.username as owner_username,
-               COUNT(s.id) as sub_count,
-               COALESCE(SUM(CASE WHEN s.billing_cycle = 'monthly' THEN s.price 
-                                 WHEN s.billing_cycle = 'annual' THEN s.price / 12 
-                                 WHEN s.billing_cycle = 'quarterly' THEN s.price / 3 
-                                 WHEN s.billing_cycle = 'semi_annual' THEN s.price / 6 
-                                 WHEN s.billing_cycle = 'one_time' THEN 0 
-                                 ELSE s.price END), 0) as monthly_charge
+               COUNT(s.id) as sub_count
         FROM credit_cards c
         LEFT JOIN users u ON c.user_id = u.id
         LEFT JOIN subscriptions s ON (s.credit_card_id = c.id AND s.status = 'active')
@@ -249,9 +236,13 @@ try {
         $stmtCards->execute([$userId]);
     }
     $cards = $stmtCards->fetchAll();
+    $kartToplamlari = aylikDovizToplamlari('s.credit_card_id', ' AND s.credit_card_id IS NOT NULL');
+    $hesapToplamlari = aylikDovizToplamlari('s.payment_method_id', ' AND s.payment_method_id IS NOT NULL');
 } catch (Exception $e) {
     sistemLogla("Kredi kartı listeleme hatası: " . $e->getMessage(), 'ERROR');
     $cards = [];
+    $kartToplamlari = [];
+    $hesapToplamlari = [];
 }
 
 // 2. Banka Hesaplarini Cek
@@ -259,13 +250,7 @@ try {
     $wherePm = $isAdmin ? "1=1" : "pm.user_id = ?";
     $stmtPm = $pdo->prepare("
         SELECT pm.*, u.full_name as owner_name, u.username as owner_username,
-               COUNT(s.id) as sub_count,
-               COALESCE(SUM(CASE WHEN s.billing_cycle = 'monthly' THEN s.price 
-                                 WHEN s.billing_cycle = 'annual' THEN s.price / 12 
-                                 WHEN s.billing_cycle = 'quarterly' THEN s.price / 3 
-                                 WHEN s.billing_cycle = 'semi_annual' THEN s.price / 6 
-                                 WHEN s.billing_cycle = 'one_time' THEN 0 
-                                 ELSE s.price END), 0) as monthly_charge
+               COUNT(s.id) as sub_count
         FROM payment_methods pm
         LEFT JOIN users u ON pm.user_id = u.id
         LEFT JOIN subscriptions s ON (s.payment_method_id = pm.id AND s.status = 'active')
@@ -487,7 +472,7 @@ require_once __DIR__ . '/header.php';
                                 <span class="text-slate-500 dark:text-slate-400">Bağlı Abonelik:</span>
                                 <div class="text-right">
                                     <span class="font-bold text-blue-600 dark:text-blue-400"><?= $card['sub_count'] ?> Adet</span>
-                                    <span class="text-[10px] text-slate-500 dark:text-slate-400 block"><?= number_format($card['monthly_charge'], 2, ',', '.') ?> TL / ay</span>
+                                    <span class="text-[10px] text-slate-500 dark:text-slate-400 block"><?= dovizMetni($kartToplamlari[$card['id']] ?? []) ?> / ay</span>
                                 </div>
                             </div>
                         </div>
@@ -499,7 +484,7 @@ require_once __DIR__ . '/header.php';
                                 data-card='<?= htmlspecialchars(json_encode($card), ENT_QUOTES, "UTF-8") ?>'>
                                 Düzenle
                             </button>
-                            <form method="POST" onsubmit="return confirm('Bu kredi kartını silmek istediğinize emin misiniz?');" class="inline">
+                            <form method="POST" data-onay="Bu kredi kartını silmek istediğinize emin misiniz?" class="inline">
                                 <?= csrfAlaniniEkle() ?>
                                 <input type="hidden" name="action" value="delete_card">
                                 <input type="hidden" name="card_id" value="<?= $card['id'] ?>">
@@ -582,7 +567,7 @@ require_once __DIR__ . '/header.php';
                                     <span class="text-slate-500 dark:text-slate-400">Bağlı Abonelik:</span>
                                     <div class="text-right">
                                         <span class="font-bold text-emerald-600 dark:text-emerald-400"><?= $acc['sub_count'] ?> Adet</span>
-                                        <span class="text-[10px] text-slate-500 dark:text-slate-400 block"><?= number_format($acc['monthly_charge'], 2, ',', '.') ?> TL / ay</span>
+                                        <span class="text-[10px] text-slate-500 dark:text-slate-400 block"><?= dovizMetni($hesapToplamlari[$acc['id']] ?? []) ?> / ay</span>
                                     </div>
                                 </div>
                             </div>
@@ -595,7 +580,7 @@ require_once __DIR__ . '/header.php';
                                 data-bank='<?= htmlspecialchars(json_encode($acc), ENT_QUOTES, "UTF-8") ?>'>
                                 Düzenle
                             </button>
-                            <form method="POST" onsubmit="return confirm('Bu banka hesabını silmek istediğinize emin misiniz?');" class="inline">
+                            <form method="POST" data-onay="Bu banka hesabını silmek istediğinize emin misiniz?" class="inline">
                                 <?= csrfAlaniniEkle() ?>
                                 <input type="hidden" name="action" value="delete_bank">
                                 <input type="hidden" name="bank_id" value="<?= $acc['id'] ?>">
@@ -783,7 +768,7 @@ require_once __DIR__ . '/header.php';
     </div>
 </div>
 
-<script>
+<script nonce="<?= cspNonce() ?>">
 document.addEventListener('DOMContentLoaded', function() {
     const cardModal = document.getElementById('cardModal');
     const bankModal = document.getElementById('bankModal');

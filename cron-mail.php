@@ -33,13 +33,13 @@ if (php_sapi_name() !== 'cli') {
         $token = $matches[1];
     } elseif (!empty($_POST['token'])) {
         // 2. HTTP POST body
-        $token = trim($_POST['token']);
+        $token = trim((string)(is_string($_POST['token']) ? $_POST['token'] : ''));
     } elseif (!empty($_GET['token'])) {
         // 3. Fallback: GET query param
-        $token = trim($_GET['token']);
+        $token = trim((string)(is_string($_GET['token']) ? $_GET['token'] : ''));
     }
 
-    if (empty($cronSecretEnv) || empty($token) || !hash_equals($cronSecretEnv, $token)) {
+    if (empty($cronSecretEnv) || empty($token) || !hash_equals((string)$cronSecretEnv, (string)$token)) {
         sistemLogla("Yetkisiz Cron Çağrısı! IP: " . ($_SERVER['REMOTE_ADDR'] ?? 'Bilinmiyor'), 'SECURITY');
         http_response_code(403);
         die("Erişim Reddedildi: Geçersiz cron güvenlik tokenı.");
@@ -81,13 +81,75 @@ function createMailer($host, $user, $pass, $port, $secure, $fromEmail, $fromName
     return $mail;
 }
 
+/** Kullanıcının sorumlu olduğu giderlerin aylık özeti; aktif aboneliği yoksa null döner. */
+function aylikOzetHtml($userId, $userName, $aylikButce, $appUrl) {
+    global $pdo;
+    $sahip = 'COALESCE(s.payer_user_id, s.user_id)';
+    $toplamlar = aylikDovizToplamlari($sahip, " AND {$sahip} = ? ", [$userId])[$userId] ?? [];
+    if (!$toplamlar) {
+        return null;
+    }
+
+    $stmt = $pdo->prepare("
+        SELECT s.title, s.currency, " . aylikTutarSql() . " as aylik
+        FROM subscriptions s
+        LEFT JOIN categories c ON s.category_id = c.id
+        LEFT JOIN subscription_insurance_details ins ON s.id = ins.subscription_id
+        WHERE s.status = 'active' AND {$sahip} = ?
+        ORDER BY FIELD(s.currency, 'TRY') DESC, aylik DESC
+        LIMIT 5
+    ");
+    $stmt->execute([$userId]);
+    $satir = function ($sol, $sag) {
+        return "<tr><td style='padding:8px 0; border-bottom:1px solid #e2e8f0;'>{$sol}</td><td style='padding:8px 0; border-bottom:1px solid #e2e8f0; text-align:right; font-weight:bold;'>{$sag}</td></tr>";
+    };
+    $giderler = '';
+    foreach ($stmt->fetchAll() as $g) {
+        $giderler .= $satir(htmlspecialchars($g['title']), paraFormat($g['aylik'], $g['currency']));
+    }
+
+    $stmt = $pdo->prepare("
+        SELECT s.title, h.old_price, h.new_price, h.currency
+        FROM subscription_price_history h
+        JOIN subscriptions s ON s.id = h.subscription_id
+        WHERE {$sahip} = ? AND h.new_price > h.old_price AND h.changed_at >= ? AND h.changed_at < ?
+        ORDER BY h.changed_at ASC
+    ");
+    $stmt->execute([$userId, date('Y-m-01', strtotime('first day of last month')), date('Y-m-01')]);
+    $zamlar = '';
+    foreach ($stmt->fetchAll() as $z) {
+        $zamlar .= $satir(htmlspecialchars($z['title']), paraFormat($z['old_price'], $z['currency']) . ' → ' . paraFormat($z['new_price'], $z['currency']));
+    }
+
+    $butce = '';
+    if ($aylikButce > 0) {
+        $yuzde = round((($toplamlar['TRY'] ?? 0) / $aylikButce) * 100);
+        $butce = "<p style='font-size:14px;'>TL giderleriniz, " . paraFormat($aylikButce) . " olan aylık hedefinizin <b>%{$yuzde}</b> kadarı.</p>";
+    }
+    $tablo = "<table style='width:100%; border-collapse:collapse; font-size:14px;'>";
+
+    return "<!DOCTYPE html><html><body style='font-family:Segoe UI,Roboto,sans-serif; background:#f1f5f9; padding:20px; color:#1e293b; margin:0;'>
+        <div style='max-width:600px; margin:0 auto; background:#ffffff; border-radius:16px; padding:24px;'>
+            <h1 style='font-size:20px; margin:0 0 12px;'>Aylık gider özetiniz</h1>
+            <p style='font-size:14px;'>Merhaba <b>" . htmlspecialchars($userName) . "</b>, sorumlu olduğunuz aboneliklerin aylık karşılığı:</p>
+            <p style='font-size:24px; font-weight:bold; margin:12px 0;'>" . dovizMetni($toplamlar) . "</p>
+            {$butce}
+            <h2 style='font-size:16px; margin:20px 0 4px;'>En yüksek giderler</h2>{$tablo}{$giderler}</table>
+            " . ($zamlar ? "<h2 style='font-size:16px; margin:20px 0 4px;'>Geçen ay zamlananlar</h2>{$tablo}{$zamlar}</table>" : '') . "
+            <p style='margin-top:24px;'><a href='" . htmlspecialchars($appUrl, ENT_QUOTES) . "/index.php' style='color:#0284c7; font-weight:bold;'>Abonelik panelini aç</a></p>
+            <p style='font-size:12px; color:#64748b;'>Cashback ve ortak payları düşülmemiştir. Bu e-postayı bildirim ayarlarından kapatabilirsiniz.</p>
+        </div></body></html>";
+}
+
 $toplamGonderilen = 0;
+// php cron-mail.php --ozet: günü beklemeden özeti gönderir (bu ay gönderilmemiş üyelere)
+$ozetIstendi = PHP_SAPI === 'cli' && in_array('--ozet', $argv ?? [], true);
 $todayDate = date('Y-m-d');
 
 // Tüm Kullanıcıları ve Bildirim Ayarlarını Çek
 try {
     $stmtUsers = $pdo->query("
-        SELECT u.id, u.username, u.email, u.full_name, u.role,
+        SELECT u.id, u.username, u.email, u.full_name, u.role, COALESCE(u.monthly_budget, 0) as monthly_budget,
                COALESCE(ns.email_enabled, 1) as email_enabled,
                COALESCE(ns.admin_receive_all_notifications, 1) as admin_receive_all_notifications,
                COALESCE(ns.notify_trial_days, '3,1') as notify_trial_days,
@@ -99,7 +161,7 @@ try {
         WHERE u.status = 'active'
     ");
     $users = $stmtUsers->fetchAll();
-} catch (Exception $e) {
+} catch (\Exception $e) {
     sistemLogla("Kullanıcı listesi çekilemedi: " . $e->getMessage(), 'CRITICAL');
     exit;
 }
@@ -117,6 +179,43 @@ foreach ($users as $user) {
     $trialDays = array_map('intval', explode(',', $user['notify_trial_days']));
     $commDays  = array_map('intval', explode(',', $user['notify_commitment_days']));
     $dueDays   = array_map('intval', explode(',', $user['notify_due_days']));
+
+    // Bugün başarıyla gönderilmiş bildirimler tek sorguyla okunur; aynı uyarı ikinci kez gönderilmez
+    $gonderilenler = [];
+    $stmtLoglar = $pdo->prepare("SELECT subscription_id, notification_type, title FROM notification_logs WHERE user_id = ? AND status = 'sent' AND sent_at >= CURRENT_DATE");
+    $stmtLoglar->execute([$userId]);
+    foreach ($stmtLoglar->fetchAll() as $lg) {
+        $gonderilenler[$lg['subscription_id'] ? $lg['notification_type'] . ':' . $lg['subscription_id'] : $lg['title']] = true;
+    }
+    // Kayıtlar e-posta denendikten sonra, sonucuyla birlikte yazılır
+    $bekleyenLoglar = [];
+
+    // Aylık özet: ayın 1'inde; cron o gün çalışmadıysa ayın 3'üne kadar telafi edilir
+    if (!empty($user['monthly_summary_enabled']) && ((int)date('j') <= 3 || $ozetIstendi)) {
+        try {
+            $stmtOzet = $pdo->prepare("SELECT 1 FROM notification_logs WHERE user_id = ? AND notification_type = 'monthly_summary' AND status = 'sent' AND sent_at >= ?");
+            $stmtOzet->execute([$userId, date('Y-m-01')]);
+            $ozetHtml = $stmtOzet->fetchColumn() ? null : aylikOzetHtml($userId, $userName, (float)$user['monthly_budget'], $appUrl);
+            if ($ozetHtml !== null) {
+                $ozetDurumu = 'failed';
+                try {
+                    $mailer = createMailer($smtpHost, $smtpUser, $smtpPass, $smtpPort, $smtpSecure, $mailFromAddress, $mailFromName);
+                    $mailer->Subject = 'Aylık gider özetiniz (' . date('m.Y') . ')';
+                    $mailer->Body = $ozetHtml;
+                    $mailer->addAddress($userEmail);
+                    $mailer->send();
+                    $ozetDurumu = 'sent';
+                    $toplamGonderilen++;
+                } catch (\Exception $e) {
+                    sistemLogla("Aylık özet gönderilemedi ({$userEmail}): " . $e->getMessage(), 'ERROR');
+                }
+                $pdo->prepare("INSERT INTO notification_logs (user_id, subscription_id, notification_type, title, recipient_email, status) VALUES (?, NULL, 'monthly_summary', ?, ?, ?)")
+                    ->execute([$userId, 'Aylık Özet: ' . date('m.Y'), $userEmail, $ozetDurumu]);
+            }
+        } catch (\Exception $e) {
+            sistemLogla("Aylık özet hazırlanamadı ({$userEmail}): " . $e->getMessage(), 'ERROR');
+        }
+    }
 
     // Toplanacak Uyarı Maddeleri
     $uyarilarHtml = '';
@@ -138,9 +237,7 @@ foreach ($users as $user) {
         $fark = (int)$tr['gun_farki'];
         if (in_array($fark, $trialDays, true)) {
             // Bugün bu abonelik için deneme bildirimi atılmış mı kontrol et
-            $stmtCheck = $pdo->prepare("SELECT id FROM notification_logs WHERE user_id = ? AND subscription_id = ? AND notification_type = 'trial_end' AND DATE(sent_at) = ?");
-            $stmtCheck->execute([$userId, $tr['id'], $todayDate]);
-            if ($stmtCheck->rowCount() == 0) {
+            if (!isset($gonderilenler['trial_end:' . $tr['id']])) {
                 $uyariSayisi++;
                 $fiyatStr = paraFormat($tr['price'], $tr['currency']);
                 $gunMetni = $fark == 0 ? "BUGÜN sona eriyor!" : "{$fark} gün sonra sona eriyor (" . tarihFormat($tr['trial_end_date']) . ")";
@@ -153,8 +250,7 @@ foreach ($users as $user) {
                 </div>";
 
                 // Log ekle
-                $stmtLog = $pdo->prepare("INSERT INTO notification_logs (user_id, subscription_id, notification_type, title, recipient_email) VALUES (?, ?, 'trial_end', ?, ?)");
-                $stmtLog->execute([$userId, $tr['id'], "Deneme Bitişi: {$tr['title']} ({$fark} gün)", $userEmail]);
+                $bekleyenLoglar[] = [$tr['id'], 'trial_end', "Deneme Bitişi: {$tr['title']} ({$fark} gün)"];
             }
         }
     }
@@ -173,9 +269,7 @@ foreach ($users as $user) {
     $expTrials = $stmtExpTrials->fetchAll();
 
     foreach ($expTrials as $etr) {
-        $stmtCheck = $pdo->prepare("SELECT id FROM notification_logs WHERE user_id = ? AND subscription_id = ? AND notification_type = 'trial_end' AND title LIKE '%Sona Erdi%'");
-        $stmtCheck->execute([$userId, $etr['id']]);
-        if ($stmtCheck->rowCount() == 0) {
+        if (!isset($gonderilenler['trial_end:' . $etr['id']])) {
             $uyariSayisi++;
             $fiyatStr = paraFormat($etr['price'], $etr['currency']);
             $uyarilarHtml .= "
@@ -186,8 +280,7 @@ foreach ($users as $user) {
                 </div>
             </div>";
 
-            $stmtLog = $pdo->prepare("INSERT INTO notification_logs (user_id, subscription_id, notification_type, title, recipient_email) VALUES (?, ?, 'trial_end', ?, ?)");
-            $stmtLog->execute([$userId, $etr['id'], "Deneme Süresi Sona Erdi: {$etr['title']}", $userEmail]);
+            $bekleyenLoglar[] = [$etr['id'], 'trial_end', "Deneme Süresi Sona Erdi: {$etr['title']}"];
         }
     }
 
@@ -207,9 +300,7 @@ foreach ($users as $user) {
     foreach ($comms as $cm) {
         $fark = (int)$cm['gun_farki'];
         if (in_array($fark, $commDays, true)) {
-            $stmtCheck = $pdo->prepare("SELECT id FROM notification_logs WHERE user_id = ? AND subscription_id = ? AND notification_type = 'commitment_end' AND DATE(sent_at) = ?");
-            $stmtCheck->execute([$userId, $cm['id'], $todayDate]);
-            if ($stmtCheck->rowCount() == 0) {
+            if (!isset($gonderilenler['commitment_end:' . $cm['id']])) {
                 $uyariSayisi++;
                 $fiyatStr = paraFormat($cm['price'], $cm['currency']);
                 $zamliStr = !empty($cm['post_commitment_price']) ? paraFormat($cm['post_commitment_price'], $cm['currency']) : null;
@@ -217,14 +308,13 @@ foreach ($users as $user) {
 
                 $uyarilarHtml .= "
                 <div style='background:#fffbeb; border-left:4px solid #f59e0b; padding:14px; margin-bottom:12px; border-radius:8px;'>
-                    <div style='font-size:14px; font-weight:bold; color:#b45309;'>⚠️ Taahhüt Bitiş Uyarısı: " . htmlspecialchars($cm['title']) . " ({$cm['operator_name']})</div>
+                    <div style='font-size:14px; font-weight:bold; color:#b45309;'>⚠️ Taahhüt Bitiş Uyarısı: " . htmlspecialchars($cm['title']) . " (" . htmlspecialchars((string)$cm['operator_name']) . ")</div>
                     <div style='font-size:13px; color:#4b5563; margin-top:4px;'>
                         Mevcut tarifenizin taahhüdü <b>{$fark} gün sonra (" . tarihFormat($cm['commitment_end']) . ")</b> doluyor. {$zamMetni}
                     </div>
                 </div>";
 
-                $stmtLog = $pdo->prepare("INSERT INTO notification_logs (user_id, subscription_id, notification_type, title, recipient_email) VALUES (?, ?, 'commitment_end', ?, ?)");
-                $stmtLog->execute([$userId, $cm['id'], "Taahhüt Uyarısı: {$cm['title']} ({$fark} gün)", $userEmail]);
+                $bekleyenLoglar[] = [$cm['id'], 'commitment_end', "Taahhüt Uyarısı: {$cm['title']} ({$fark} gün)"];
             }
         }
     }
@@ -244,22 +334,19 @@ foreach ($users as $user) {
     $expComms = $stmtExpComms->fetchAll();
 
     foreach ($expComms as $ecm) {
-        $stmtCheck = $pdo->prepare("SELECT id FROM notification_logs WHERE user_id = ? AND subscription_id = ? AND notification_type = 'commitment_end' AND title LIKE '%Sona Erdi%'");
-        $stmtCheck->execute([$userId, $ecm['id']]);
-        if ($stmtCheck->rowCount() == 0) {
+        if (!isset($gonderilenler['commitment_end:' . $ecm['id']])) {
             $uyariSayisi++;
             $zamliStr = !empty($ecm['post_commitment_price']) ? paraFormat($ecm['post_commitment_price'], $ecm['currency']) : null;
             $zamMetni = $zamliStr ? "İndirim sona erdi, faturanız <b>{$zamliStr}</b> seviyesine yükseldi." : "Taahhüt süreniz doldu.";
             $uyarilarHtml .= "
             <div style='background:#fffbeb; border-left:4px solid #ef4444; padding:14px; margin-bottom:12px; border-radius:8px;'>
-                <div style='font-size:14px; font-weight:bold; color:#b91c1c;'>⚠️ Taahhüt Süresi Sona Erdi: " . htmlspecialchars($ecm['title']) . " ({$ecm['operator_name']})</div>
+                <div style='font-size:14px; font-weight:bold; color:#b91c1c;'>⚠️ Taahhüt Süresi Sona Erdi: " . htmlspecialchars($ecm['title']) . " (" . htmlspecialchars((string)$ecm['operator_name']) . ")</div>
                 <div style='font-size:13px; color:#4b5563; margin-top:4px;'>
                     Taahhüt süreniz sona erdi. {$zamMetni} Lütfen tarifenizi güncelleyin veya operatörünüzle görüşün.
                 </div>
             </div>";
 
-            $stmtLog = $pdo->prepare("INSERT INTO notification_logs (user_id, subscription_id, notification_type, title, recipient_email) VALUES (?, ?, 'commitment_end', ?, ?)");
-            $stmtLog->execute([$userId, $ecm['id'], "Taahhüt Süresi Sona Erdi: {$ecm['title']}", $userEmail]);
+            $bekleyenLoglar[] = [$ecm['id'], 'commitment_end', "Taahhüt Süresi Sona Erdi: {$ecm['title']}"];
         }
     }
 
@@ -282,9 +369,7 @@ foreach ($users as $user) {
     foreach ($dues as $du) {
         $fark = (int)$du['gun_farki'];
         if (in_array($fark, $dueDays, true)) {
-            $stmtCheck = $pdo->prepare("SELECT id FROM notification_logs WHERE user_id = ? AND subscription_id = ? AND notification_type = 'payment_due' AND DATE(sent_at) = ?");
-            $stmtCheck->execute([$userId, $du['id'], $todayDate]);
-            if ($stmtCheck->rowCount() == 0) {
+            if (!isset($gonderilenler['payment_due:' . $du['id']])) {
                 $uyariSayisi++;
                 $isInst = ($du['category_type'] === 'insurance' && ($du['ins_payment_type'] ?? '') === 'installment' && !empty($du['ins_installment_amount']));
                 $tutar = $isInst ? (float)$du['ins_installment_amount'] : (float)$du['price'];
@@ -301,8 +386,7 @@ foreach ($users as $user) {
                     </div>
                 </div>";
 
-                $stmtLog = $pdo->prepare("INSERT INTO notification_logs (user_id, subscription_id, notification_type, title, recipient_email) VALUES (?, ?, 'payment_due', ?, ?)");
-                $stmtLog->execute([$userId, $du['id'], "Ödeme Hatırlatması: {$du['title']} ({$fark} gün)", $userEmail]);
+                $bekleyenLoglar[] = [$du['id'], 'payment_due', "Ödeme Hatırlatması: {$du['title']} ({$fark} gün)"];
             }
         }
     }
@@ -318,15 +402,13 @@ foreach ($users as $user) {
         foreach ($userCards as $card) {
             $cardTitle = htmlspecialchars($card['bank_name'] . ' ' . $card['card_name']);
             if (!empty($card['card_last_4'])) {
-                $cardTitle .= " (•••• {$card['card_last_4']})";
+                $cardTitle .= " (•••• " . htmlspecialchars($card['card_last_4']) . ")";
             }
 
             // A. Ekstre Kesildiği Gün Bildirimi
             if ($currentDayOfMonth === (int)$card['statement_cut_day']) {
                 $logTitle = "Kredi Kartı Ekstresi Kesildi: {$cardTitle}";
-                $checkStmt = $pdo->prepare("SELECT id FROM notification_logs WHERE user_id = ? AND title = ? AND DATE(sent_at) = ?");
-                $checkStmt->execute([$userId, $logTitle, $todayDate]);
-                if ($checkStmt->rowCount() == 0) {
+                if (!isset($gonderilenler[$logTitle])) {
                     $uyariSayisi++;
                     $uyarilarHtml .= "
                     <div style='background:#f5f3ff; border-left:4px solid #7c3aed; padding:14px; margin-bottom:12px; border-radius:8px;'>
@@ -337,8 +419,7 @@ foreach ($users as $user) {
                         </div>
                     </div>";
 
-                    $pdo->prepare("INSERT INTO notification_logs (user_id, subscription_id, notification_type, title, recipient_email) VALUES (?, NULL, 'system', ?, ?)")
-                        ->execute([$userId, $logTitle, $userEmail]);
+                    $bekleyenLoglar[] = [null, 'system', $logTitle];
                 }
             }
 
@@ -359,9 +440,7 @@ foreach ($users as $user) {
 
             if ($kalanGun >= 0 && $kalanGun <= 3) {
                 $logTitleDue = "Kredi Kartı Son Ödeme Uyarısı: {$cardTitle} ({$kalanGun} gün)";
-                $checkDue = $pdo->prepare("SELECT id FROM notification_logs WHERE user_id = ? AND title = ? AND DATE(sent_at) = ?");
-                $checkDue->execute([$userId, $logTitleDue, $todayDate]);
-                if ($checkDue->rowCount() == 0) {
+                if (!isset($gonderilenler[$logTitleDue])) {
                     $uyariSayisi++;
                     $vadeTxt = $kalanGun === 0 ? "🚨 BUGÜN SON ÖDEME GÜNÜ!" : "⚠️ Son ödeme gününe {$kalanGun} gün kaldı (" . $dueThisMonth->format('d.m.Y') . ")";
                     $uyarilarHtml .= "
@@ -372,12 +451,11 @@ foreach ($users as $user) {
                         </div>
                     </div>";
 
-                    $pdo->prepare("INSERT INTO notification_logs (user_id, subscription_id, notification_type, title, recipient_email) VALUES (?, NULL, 'system', ?, ?)")
-                        ->execute([$userId, $logTitleDue, $userEmail]);
+                    $bekleyenLoglar[] = [null, 'system', $logTitleDue];
                 }
             }
         }
-    } catch (Exception $e) {
+    } catch (\Exception $e) {
         sistemLogla("Kredi kartı bildirim kontrol hatası: " . $e->getMessage(), 'ERROR');
     }
 
@@ -400,9 +478,7 @@ foreach ($users as $user) {
             $fark = (int)$uins['gun_farki'];
             if (in_array($fark, $insuranceAlertDays, true)) {
                 $logTitleIns = "Poliçe Yenileme Uyarısı: {$uins['title']} ({$fark} gün)";
-                $checkIns = $pdo->prepare("SELECT id FROM notification_logs WHERE user_id = ? AND subscription_id = ? AND notification_type = 'insurance_renewal' AND DATE(sent_at) = ?");
-                $checkIns->execute([$userId, $uins['id'], $todayDate]);
-                if ($checkIns->rowCount() == 0) {
+                if (!isset($gonderilenler['insurance_renewal:' . $uins['id']])) {
                     $uyariSayisi++;
                     $vadeTxt = $fark === 0 ? "🚨 BUGÜN POLİÇE BİTİYOR!" : "🛡️ Poliçe yenilemesine {$fark} gün kaldı (" . tarihFormat($uins['policy_end_date']) . ")";
                     $companyStr = htmlspecialchars($uins['company_name'] ?: 'Sigorta');
@@ -416,12 +492,11 @@ foreach ($users as $user) {
                         </div>
                     </div>";
 
-                    $pdo->prepare("INSERT INTO notification_logs (user_id, subscription_id, notification_type, title, recipient_email) VALUES (?, ?, 'insurance_renewal', ?, ?)")
-                        ->execute([$userId, $uins['id'], $logTitleIns, $userEmail]);
+                    $bekleyenLoglar[] = [$uins['id'], 'insurance_renewal', $logTitleIns];
                 }
             }
         }
-    } catch (Exception $e) {
+    } catch (\Exception $e) {
         sistemLogla("Poliçe bildirim kontrol hatası: " . $e->getMessage(), 'ERROR');
     }
 
@@ -453,41 +528,33 @@ foreach ($users as $user) {
             // Deneme bitişi
             if ($os['is_trial'] && $os['trial_diff'] !== null && in_array((int)$os['trial_diff'], $trialDays, true)) {
                 $f = (int)$os['trial_diff'];
-                $check = $pdo->prepare("SELECT id FROM notification_logs WHERE user_id = ? AND subscription_id = ? AND notification_type = 'admin_copy_trial' AND DATE(sent_at) = ?");
-                $check->execute([$userId, $os['id'], $todayDate]);
-                if ($check->rowCount() == 0) {
+                if (!isset($gonderilenler['admin_copy_trial:' . $os['id']])) {
                     $uyariSayisi++;
                     $adminEkUyarilar .= "
                     <div style='background:#f1f5f9; border-left:4px solid #64748b; padding:12px; margin-bottom:10px; border-radius:6px; font-size:13px;'>
                         <b>👑 [Üye: {$pName}]</b> Deneme Süresi Sona Eriyor: <b>" . htmlspecialchars($os['title']) . "</b> ({$f} gün sonra) - " . paraFormat($os['price'], $os['currency']) . "
                     </div>";
-                    $pdo->prepare("INSERT INTO notification_logs (user_id, subscription_id, notification_type, title, recipient_email) VALUES (?, ?, 'admin_copy_trial', ?, ?)")
-                        ->execute([$userId, $os['id'], "Admin Kopyası (Deneme): {$os['title']} ({$pName})", $userEmail]);
+                    $bekleyenLoglar[] = [$os['id'], 'admin_copy_trial', "Admin Kopyası (Deneme): {$os['title']} ({$pName})"];
                 }
             }
 
             // Taahhüt bitişi
             if ($os['comm_diff'] !== null && in_array((int)$os['comm_diff'], $commDays, true)) {
                 $f = (int)$os['comm_diff'];
-                $check = $pdo->prepare("SELECT id FROM notification_logs WHERE user_id = ? AND subscription_id = ? AND notification_type = 'admin_copy_comm' AND DATE(sent_at) = ?");
-                $check->execute([$userId, $os['id'], $todayDate]);
-                if ($check->rowCount() == 0) {
+                if (!isset($gonderilenler['admin_copy_comm:' . $os['id']])) {
                     $uyariSayisi++;
                     $adminEkUyarilar .= "
                     <div style='background:#f1f5f9; border-left:4px solid #64748b; padding:12px; margin-bottom:10px; border-radius:6px; font-size:13px;'>
                         <b>👑 [Üye: {$pName}]</b> Taahhüt Bitişi: <b>" . htmlspecialchars($os['title']) . "</b> ({$f} gün sonra)
                     </div>";
-                    $pdo->prepare("INSERT INTO notification_logs (user_id, subscription_id, notification_type, title, recipient_email) VALUES (?, ?, 'admin_copy_comm', ?, ?)")
-                        ->execute([$userId, $os['id'], "Admin Kopyası (Taahhüt): {$os['title']} ({$pName})", $userEmail]);
+                    $bekleyenLoglar[] = [$os['id'], 'admin_copy_comm', "Admin Kopyası (Taahhüt): {$os['title']} ({$pName})"];
                 }
             }
 
             // Fatura / Ödeme günü
             if ($os['payment_diff'] !== null && in_array((int)$os['payment_diff'], $dueDays, true)) {
                 $f = (int)$os['payment_diff'];
-                $check = $pdo->prepare("SELECT id FROM notification_logs WHERE user_id = ? AND subscription_id = ? AND notification_type = 'admin_copy_due' AND DATE(sent_at) = ?");
-                $check->execute([$userId, $os['id'], $todayDate]);
-                if ($check->rowCount() == 0) {
+                if (!isset($gonderilenler['admin_copy_due:' . $os['id']])) {
                     $uyariSayisi++;
                     $isInstOs = ($os['category_type'] === 'insurance' && ($os['ins_payment_type'] ?? '') === 'installment' && !empty($os['ins_installment_amount']));
                     $osPrice = $isInstOs ? (float)$os['ins_installment_amount'] : (float)$os['price'];
@@ -496,8 +563,7 @@ foreach ($users as $user) {
                     <div style='background:#f1f5f9; border-left:4px solid #64748b; padding:12px; margin-bottom:10px; border-radius:6px; font-size:13px;'>
                         <b>👑 [Üye: {$pName}]</b> Yaklaşan Ödeme: <b>" . htmlspecialchars($os['title']) . "</b> (" . ($f == 0 ? 'Bugün' : "{$f} gün sonra") . ") - " . paraFormat($osPrice, $os['currency']) . $taksitLabel . "
                     </div>";
-                    $pdo->prepare("INSERT INTO notification_logs (user_id, subscription_id, notification_type, title, recipient_email) VALUES (?, ?, 'admin_copy_due', ?, ?)")
-                        ->execute([$userId, $os['id'], "Admin Kopyası (Ödeme): {$os['title']} ({$pName})", $userEmail]);
+                    $bekleyenLoglar[] = [$os['id'], 'admin_copy_due', "Admin Kopyası (Ödeme): {$os['title']} ({$pName})"];
                 }
             }
         }
@@ -551,6 +617,7 @@ foreach ($users as $user) {
         </html>
         ";
 
+        $mailDurumu = 'failed';
         $subject = "📢 Abonelik Uyarısı: {$uyariSayisi} Ödeme & Taahhüt Süreci Yaklaşıyor (" . date('d.m.Y') . ")";
 
         try {
@@ -560,9 +627,19 @@ foreach ($users as $user) {
             $mailer->addAddress($userEmail);
             $mailer->send();
             $toplamGonderilen++;
+            $mailDurumu = 'sent';
             sistemLogla("Bildirim e-postası başarıyla gönderildi: {$userEmail} ({$uyariSayisi} uyarı)", 'INFO');
-        } catch (Exception $e) {
+        } catch (\Exception $e) {
             sistemLogla("Mail gönderme hatası ({$userEmail}): " . $e->getMessage(), 'ERROR');
+        }
+
+        try {
+            $stmtLog = $pdo->prepare("INSERT INTO notification_logs (user_id, subscription_id, notification_type, title, recipient_email, status) VALUES (?, ?, ?, ?, ?, ?)");
+            foreach ($bekleyenLoglar as $lg) {
+                $stmtLog->execute([$userId, $lg[0], $lg[1], mb_substr($lg[2], 0, 255, 'UTF-8'), $userEmail, $mailDurumu]);
+            }
+        } catch (\Exception $e) {
+            sistemLogla("Bildirim kaydı yazılamadı ({$userEmail}): " . $e->getMessage(), 'ERROR');
         }
     }
 }

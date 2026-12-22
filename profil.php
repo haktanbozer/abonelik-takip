@@ -31,22 +31,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     // 0. Aylık Harcama Bütçesi
     if ($formType === 'butce') {
-        $rawVal = trim($_POST['monthly_budget'] ?? '0');
-        $rawVal = str_replace(' ', '', $rawVal);
-        if (strpos($rawVal, ',') !== false && strpos($rawVal, '.') !== false) {
-            $rawVal = str_replace('.', '', $rawVal);
-            $rawVal = str_replace(',', '.', $rawVal);
-        } else {
-            $rawVal = str_replace(',', '.', $rawVal);
-        }
-        $monthlyBudget = max(0, (float)$rawVal);
+        $monthlyBudget = tutarOku($_POST['monthly_budget'] ?? '') ?? 0;
         try {
             $pdo->prepare("UPDATE users SET monthly_budget = ? WHERE id = ?")->execute([$monthlyBudget, $userId]);
             $user['monthly_budget'] = $monthlyBudget;
             $successMsg = 'Aylık bütçe hedefiniz başarıyla kaydedildi.';
             sistemLogla("Kullanıcı Aylık Bütçe Hedefini Güncelledi: {$monthlyBudget} ₺ (ID {$userId})", 'INFO');
         } catch (Exception $e) {
-            $errorMsg = 'Bütçe güncellenirken bir hata oluştu: ' . $e->getMessage();
+            sistemLogla("Bütçe güncelleme hatası: " . $e->getMessage(), 'ERROR');
+            $errorMsg = 'Bütçe güncellenirken bir hata oluştu.';
         }
     }
 
@@ -58,8 +51,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
         if (empty($currentPass)) {
             $errorMsg = 'Profil bilgilerini güncellemek için mevcut giriş şifrenizi girmelisiniz.';
-        } elseif (empty($email)) {
-            $errorMsg = 'E-posta adresi boş bırakılamaz.';
+        } elseif (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
+            $errorMsg = 'Geçerli bir e-posta adresi girin.';
         } else {
             // Şifre doğrulama (E-posta değişikliği için zorunlu güvenlik onayı)
             $stmtP = $pdo->prepare("SELECT password FROM users WHERE id = ?");
@@ -75,7 +68,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     $upd->execute([$fullName, $email, $userId]);
                     $user['full_name'] = $fullName;
                     $user['email'] = $email;
-                    $_SESSION['user_email'] = $email;
                     $successMsg = 'Profil bilgileriniz başarıyla güncellendi.';
                     sistemLogla("Kullanıcı Profil Bilgilerini Güncelledi: ID {$userId}", 'INFO');
                 } catch (Exception $e) {
@@ -96,8 +88,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $errorMsg = 'Lütfen tüm şifre alanlarını doldurun.';
         } elseif ($newPass !== $newPass2) {
             $errorMsg = 'Yeni şifreler birbiriyle uyuşmuyor.';
-        } elseif (strlen($newPass) < 6) {
-            $errorMsg = 'Yeni şifre en az 6 karakter olmalıdır.';
+        } elseif (mb_strlen($newPass, 'UTF-8') < SIFRE_MIN_UZUNLUK) {
+            $errorMsg = 'Yeni şifre en az ' . SIFRE_MIN_UZUNLUK . ' karakter olmalıdır.';
         } else {
             $stmtP = $pdo->prepare("SELECT password FROM users WHERE id = ?");
             $stmtP->execute([$userId]);
@@ -232,16 +224,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $targetId = (int)($_POST['target_id'] ?? $_POST['pm_id'] ?? 0);
 
         try {
-            if ($delType === 'credit_card') {
-                $pdo->prepare("UPDATE subscriptions SET credit_card_id = NULL WHERE credit_card_id = ? AND user_id = ?")->execute([$targetId, $userId]);
-                $pdo->prepare("DELETE FROM credit_cards WHERE id = ? AND user_id = ?")->execute([$targetId, $userId]);
-            } else {
-                $pdo->prepare("UPDATE subscriptions SET payment_method_id = NULL WHERE payment_method_id = ? AND user_id = ?")->execute([$targetId, $userId]);
-                $pdo->prepare("DELETE FROM payment_methods WHERE id = ? AND user_id = ?")->execute([$targetId, $userId]);
-            }
+            odemeAraciSil($delType === 'credit_card' ? 'credit_card' : 'payment_method', $targetId, $userId);
             guvenliYonlendir("profil.php?msg=card_deleted");
         } catch (Exception $e) {
-            $errorMsg = 'Silme işlemi sırasında hata oluştu: ' . $e->getMessage();
+            sistemLogla("Ödeme aracı silme hatası: " . $e->getMessage(), 'ERROR');
+            $errorMsg = 'Silme işlemi sırasında hata oluştu.';
         }
     }
 }
@@ -403,13 +390,13 @@ require_once __DIR__ . '/header.php';
 
                 <div>
                     <label class="block text-xs font-bold text-slate-600 dark:text-slate-400 mb-1">Yeni Şifre (En az 6 karakter)</label>
-                    <input type="password" name="new_password" required minlength="6"
+                    <input type="password" name="new_password" required minlength="<?= SIFRE_MIN_UZUNLUK ?>"
                         class="w-full p-3 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-slate-900 dark:text-white text-xs focus:ring-2 focus:ring-blue-500 outline-none">
                 </div>
 
                 <div>
                     <label class="block text-xs font-bold text-slate-600 dark:text-slate-400 mb-1">Yeni Şifre Tekrar</label>
-                    <input type="password" name="new_password_confirm" required minlength="6"
+                    <input type="password" name="new_password_confirm" required minlength="<?= SIFRE_MIN_UZUNLUK ?>"
                         class="w-full p-3 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-slate-900 dark:text-white text-xs focus:ring-2 focus:ring-blue-500 outline-none">
                 </div>
 
@@ -449,7 +436,7 @@ require_once __DIR__ . '/header.php';
                                 </span>
                             </div>
                         </div>
-                        <form method="POST" onsubmit="return confirm('Bu kredi kartını silmek istediğinize emin misiniz?');">
+                        <form method="POST" data-onay="Bu kredi kartını silmek istediğinize emin misiniz?">
                             <?= csrfAlaniniEkle() ?>
                             <input type="hidden" name="form_type" value="kart_sil">
                             <input type="hidden" name="del_type" value="credit_card">
@@ -475,7 +462,7 @@ require_once __DIR__ . '/header.php';
                                 </span>
                             </div>
                         </div>
-                        <form method="POST" onsubmit="return confirm('Bu ödeme yöntemini silmek istediğinize emin misiniz?');">
+                        <form method="POST" data-onay="Bu ödeme yöntemini silmek istediğinize emin misiniz?">
                             <?= csrfAlaniniEkle() ?>
                             <input type="hidden" name="form_type" value="kart_sil">
                             <input type="hidden" name="del_type" value="payment_method">
@@ -496,11 +483,11 @@ require_once __DIR__ . '/header.php';
                 <!-- Tür Seçimi -->
                 <div class="grid grid-cols-2 gap-2 p-1 bg-slate-100 dark:bg-slate-950 rounded-xl">
                     <label class="flex items-center justify-center gap-1.5 p-2 rounded-lg cursor-pointer text-xs font-semibold text-slate-700 dark:text-slate-300 has-[:checked]:bg-white dark:has-[:checked]:bg-slate-800 has-[:checked]:text-blue-600 dark:has-[:checked]:text-blue-400 has-[:checked]:shadow-sm transition">
-                        <input type="radio" name="item_type" value="credit_card" checked class="hidden" onchange="toggleCardInputs(this.value)">
+                        <input type="radio" name="item_type" value="credit_card" checked class="hidden" data-kart-turu>
                         <span>💳 Kredi Kartı</span>
                     </label>
                     <label class="flex items-center justify-center gap-1.5 p-2 rounded-lg cursor-pointer text-xs font-semibold text-slate-700 dark:text-slate-300 has-[:checked]:bg-white dark:has-[:checked]:bg-slate-800 has-[:checked]:text-blue-600 dark:has-[:checked]:text-blue-400 has-[:checked]:shadow-sm transition">
-                        <input type="radio" name="item_type" value="bank_account" class="hidden" onchange="toggleCardInputs(this.value)">
+                        <input type="radio" name="item_type" value="bank_account" class="hidden" data-kart-turu>
                         <span>🏦 Banka Hesabı</span>
                     </label>
                 </div>
@@ -533,7 +520,7 @@ require_once __DIR__ . '/header.php';
 
 </div>
 
-<script>
+<script nonce="<?= cspNonce() ?>">
 function toggleCardInputs(type) {
     const titleInput = document.getElementById('pm_title_input');
     const autoWrapper = document.getElementById('pm_auto_wrapper');

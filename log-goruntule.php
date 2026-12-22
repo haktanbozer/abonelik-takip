@@ -4,7 +4,7 @@ require_once __DIR__ . '/header.php';
 
 adminKontrol();
 
-$logDir = __DIR__ . '/logs';
+$logDir = depolamaYolu('logs');
 $logDosyalari = [];
 if (is_dir($logDir)) {
     $dosyalar = scandir($logDir);
@@ -17,7 +17,7 @@ if (is_dir($logDir)) {
 }
 
 $seciliLog = $_GET['dosya'] ?? ($logDosyalari[0] ?? '');
-$logIcerik = '';
+$logIcerik = [];
 
 if ($seciliLog && in_array($seciliLog, $logDosyalari, true)) {
     $tamYol = $logDir . '/' . $seciliLog;
@@ -30,11 +30,15 @@ if ($seciliLog && in_array($seciliLog, $logDosyalari, true)) {
             exit;
         }
 
-        $satirlar = @file($tamYol, FILE_IGNORE_NEW_LINES);
-        if ($satirlar) {
-            $satirlar = array_reverse($satirlar); // En son olaylar en başta
-            $logIcerik = $satirlar;
+        // Büyük dosyalar belleği doldurmasın: yalnızca son 512 KB okunur
+        $boyut = (int)filesize($tamYol);
+        $okunacak = 512 * 1024;
+        $icerik = (string)@file_get_contents($tamYol, false, null, max(0, $boyut - $okunacak));
+        $satirlar = preg_split('/\R/', $icerik, -1, PREG_SPLIT_NO_EMPTY);
+        if ($boyut > $okunacak) {
+            array_shift($satirlar); // ortadan kesilen ilk satır
         }
+        $logIcerik = array_reverse($satirlar); // En son olaylar en başta
     }
 }
 ?>
@@ -62,7 +66,7 @@ if ($seciliLog && in_array($seciliLog, $logDosyalari, true)) {
     <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 shadow-sm flex flex-col sm:flex-row items-center justify-between gap-3 transition-colors">
         <form method="GET" class="flex items-center gap-2 w-full sm:w-auto">
             <label class="text-xs font-bold text-slate-700 dark:text-slate-400">Log Dosyası:</label>
-            <select name="dosya" onchange="this.form.submit()" class="p-2 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-xs text-slate-900 dark:text-white outline-none">
+            <select name="dosya" data-otomatik-gonder class="p-2 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-xs text-slate-900 dark:text-white outline-none">
                 <?php foreach ($logDosyalari as $ld): ?>
                     <option value="<?= htmlspecialchars($ld) ?>" <?= $seciliLog === $ld ? 'selected' : '' ?>>
                         <?= htmlspecialchars($ld) ?>
@@ -72,7 +76,7 @@ if ($seciliLog && in_array($seciliLog, $logDosyalari, true)) {
         </form>
 
         <?php if (!empty($seciliLog)): ?>
-            <form method="POST" onsubmit="return confirm('Bu ayın log dosyasını temizlemek istediğinize emin misiniz?');">
+            <form method="POST" data-onay="Bu ayın log dosyasını temizlemek istediğinize emin misiniz?">
                 <?= csrfAlaniniEkle() ?>
                 <input type="hidden" name="temizle" value="1">
                 <button type="submit" class="px-3.5 py-1.5 bg-rose-500/10 hover:bg-rose-500/20 text-rose-600 dark:text-rose-400 border border-rose-500/30 rounded-xl text-xs font-bold transition">

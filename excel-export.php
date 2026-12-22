@@ -19,6 +19,10 @@ if (isset($_GET['location_id']) && is_numeric($_GET['location_id']) && (int)$_GE
     $selectedLocationId = (int)$_SESSION['aktif_konum_id'];
 }
 
+if ($selectedLocationId !== null && !kullaniciKonumGorebilirMi($selectedLocationId, $userId, $userRole)) {
+    $selectedLocationId = null;
+}
+
 $locationSlug = '';
 if ($selectedLocationId !== null) {
     try {
@@ -121,7 +125,7 @@ try {
         'BES Çekim Günü',
         'Ekli Belge Dosyası',
         'Notlar'
-    ], ';');
+    ], ';', '"', '\\');
 
     // CSV Formula Injection (DDE) Koruması
     $csvTemizle = function($val) {
@@ -172,7 +176,7 @@ try {
             $r['bes_payment_day'] ?? '',
             $csvTemizle($r['attachment_name'] ?? ''),
             $csvTemizle($r['notes'] ?? '')
-        ], ';');
+        ], ';', '"', '\\');
     }
 
     fclose($output);

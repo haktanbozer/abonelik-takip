@@ -1,6 +1,7 @@
 <?php
 $pageTitle = "Abonelik Detayı - Abonelik Takip";
 require_once __DIR__ . '/header.php';
+require_once __DIR__ . '/odeme.php';
 
 $userId = $_SESSION['user_id'];
 $id = (int)($_GET['id'] ?? 0);
@@ -59,9 +60,9 @@ try {
             $yetkili = (bool)$stmtAuth->fetchColumn();
         }
         if (!$yetkili) {
-            $userEmail = $_SESSION['user_email'] ?? '';
-            $stmtAuthShare = $pdo->prepare("SELECT 1 FROM subscription_shares WHERE subscription_id = ? AND (user_id = ? OR (person_email IS NOT NULL AND person_email != '' AND person_email = ?))");
-            $stmtAuthShare->execute([$id, $userId, $userEmail]);
+            // E-posta ile eşleştirme yapılmaz: kullanıcı kendi e-postasını doğrulamasız değiştirebilir
+            $stmtAuthShare = $pdo->prepare("SELECT 1 FROM subscription_shares WHERE subscription_id = ? AND user_id = ?");
+            $stmtAuthShare->execute([$id, $userId]);
             $yetkili = (bool)$stmtAuthShare->fetchColumn();
         }
         if (!$yetkili) {
@@ -96,6 +97,11 @@ try {
 $canViewPassword = kullaniciSifreGorebilirMi($id, $userId, $userRole);
 $canEdit = ($userRole === 'ADMIN' || $sub['user_id'] == $userId || $sub['payer_user_id'] == $userId);
 
+// Masraf paylaşımına bağlanabilecek üyeler
+$ortakAdaylari = $canEdit
+    ? $pdo->query("SELECT id, username, full_name FROM users WHERE status = 'active' ORDER BY full_name ASC, username ASC")->fetchAll()
+    : [];
+
 $kalanGun = kalanGunHesapla($sub['next_payment_date']);
 $taahhutKalan = kalanGunHesapla($sub['commitment_end']);
 $policeKalan = !empty($sub['ins_end_date']) ? kalanGunHesapla($sub['ins_end_date']) : null;
@@ -129,6 +135,31 @@ $bazTutar = $isTaksitliSigorta ? (float)$sub['ins_installment_amount'] : (float)
 $cashback = (float)($sub['cashback_amount'] ?? 0);
 $netMaliyet = max(0, $bazTutar - $cashback - $toplamTahsilEdilenOrtak);
 $toplamTasarruf = $cashback + $toplamTahsilEdilenOrtak;
+
+// Ödeme geçmişi (son 24 kayıt)
+$odemeler = [];
+$odemeToplamlari = [];
+$odemeSayisi = 0;
+try {
+    $stmtOdeme = $pdo->prepare("
+        SELECT p.*, COALESCE(NULLIF(u.full_name, ''), u.username) as payer_name
+        FROM payments p LEFT JOIN users u ON u.id = p.payer_user_id
+        WHERE p.subscription_id = ? ORDER BY p.paid_at DESC, p.id DESC LIMIT 24
+    ");
+    $stmtOdeme->execute([$id]);
+    foreach (odemeOrtaklariniEkle($stmtOdeme->fetchAll()) as $o) {
+        $o['duzenlenebilir'] = $canEdit;
+        $odemeler[] = $o;
+    }
+    $stmtOdeme = $pdo->prepare("SELECT currency, SUM(amount) as toplam, COUNT(*) as adet FROM payments WHERE subscription_id = ? GROUP BY currency");
+    $stmtOdeme->execute([$id]);
+    foreach ($stmtOdeme->fetchAll() as $ot) {
+        $odemeToplamlari[$ot['currency']] = (float)$ot['toplam'];
+        $odemeSayisi += (int)$ot['adet'];
+    }
+} catch (Exception $e) {
+    sistemLogla("Ödeme geçmişi hatası: " . $e->getMessage(), 'ERROR');
+}
 
 // Fiyat Artışı & Zam Geçmişi Verileri
 $fiyatGecmisi = abonelikFiyatGecmisi($id);
@@ -194,7 +225,7 @@ $son1YilZam = abonelikSon1YilZamOrani($id, (float)$sub['price']);
             </div>
         </div>
         <?php if ($canEdit): ?>
-        <button type="button" onclick="normalAboneligeCevir(<?= $sub['id'] ?>, '<?= htmlspecialchars(addslashes($sub['title'])) ?>')" class="px-3.5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl font-bold transition shadow-sm whitespace-nowrap ml-auto sm:ml-0">
+        <button type="button" <?= jsIslem('normalAboneligeCevir', [(int)$sub['id'], $sub['title']]) ?> class="px-3.5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl font-bold transition shadow-sm whitespace-nowrap ml-auto sm:ml-0">
             ✓ Normal Aboneliğe Çevir
         </button>
         <?php endif; ?>
@@ -202,13 +233,7 @@ $son1YilZam = abonelikSon1YilZamOrani($id, (float)$sub['price']);
     <?php endif; ?>
 
     <?php if ($sub['status'] === 'paused'): 
-        $mult = match($sub['billing_cycle']) {
-            'annual' => 1,
-            'quarterly' => 4,
-            'semi_annual' => 2,
-            'one_time' => 0,
-            default => 12
-        };
+        $mult = yillikOdemeSayisi($sub['billing_cycle']);
         $annualSave = (float)$sub['price'] * $mult;
     ?>
     <div class="p-4 bg-amber-500/10 border border-amber-500/30 rounded-2xl flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 text-xs">
@@ -220,7 +245,7 @@ $son1YilZam = abonelikSon1YilZamOrani($id, (float)$sub['price']);
             </div>
         </div>
         <?php if ($canEdit): ?>
-        <button type="button" onclick="abonelikIptalEt(<?= $sub['id'] ?>, '<?= htmlspecialchars(addslashes($sub['title'])) ?>')" class="px-3.5 py-2 bg-rose-600 hover:bg-rose-700 text-white rounded-xl font-bold transition shadow-sm whitespace-nowrap ml-auto sm:ml-0">
+        <button type="button" <?= jsIslem('abonelikIptalEt', [(int)$sub['id'], $sub['title']]) ?> class="px-3.5 py-2 bg-rose-600 hover:bg-rose-700 text-white rounded-xl font-bold transition shadow-sm whitespace-nowrap ml-auto sm:ml-0">
             Aboneliği İptal Et
         </button>
         <?php endif; ?>
@@ -276,14 +301,14 @@ $son1YilZam = abonelikSon1YilZamOrani($id, (float)$sub['price']);
             <div class="flex items-center justify-between mb-1">
                 <span class="text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500"><?= $isTaksitliSigorta ? "Sonraki Aylık Taksit" : "Sonraki Ödeme / Tahsilat" ?></span>
                 <?php if ($canEdit && !empty($sub['next_payment_date'])): ?>
-                    <button type="button" onclick="odendiIsaretle(<?= $sub['id'] ?>, '<?= htmlspecialchars(addslashes($sub['title'])) ?>')" class="px-2 py-0.5 bg-emerald-50 dark:bg-emerald-500/10 hover:bg-emerald-100 dark:hover:bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-500/30 rounded-lg text-[11px] font-bold transition flex items-center gap-1 shadow-sm" title="Ödendi olarak işaretle ve bir sonraki döneme ötele">
+                    <button type="button" <?= jsIslem('odendiIsaretle', [(int)$sub['id'], $sub['title']]) ?> class="px-2 py-0.5 bg-emerald-50 dark:bg-emerald-500/10 hover:bg-emerald-100 dark:hover:bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-500/30 rounded-lg text-[11px] font-bold transition flex items-center gap-1 shadow-sm" title="Ödendi olarak işaretle ve bir sonraki döneme ötele">
                         <span>✓ Ödendi</span>
                     </button>
                 <?php endif; ?>
             </div>
             <div class="text-xl font-bold text-slate-900 dark:text-white tracking-tight"><?= tarihFormat($sub['next_payment_date']) ?></div>
-            <div class="text-xs font-semibold mt-1 <?= ($kalanGun !== null && $kalanGun <= 3) ? 'text-rose-500 dark:text-rose-400' : 'text-amber-500 dark:text-amber-400' ?>">
-                <?= $kalanGun !== null ? ($kalanGun <= 0 ? 'Bugün / Geçti!' : "{$kalanGun} gün kaldı") : '-' ?>
+            <div class="text-xs font-semibold mt-1 <?= ($kalanGun !== null && $kalanGun <= 3) ? 'text-rose-500 dark:text-rose-400' : 'text-amber-700 dark:text-amber-400' ?>">
+                <?= $kalanGun !== null ? ($kalanGun < 0 ? abs($kalanGun) . ' gün geçti' : ($kalanGun === 0 ? 'Bugün!' : "{$kalanGun} gün kaldı")) : '-' ?>
             </div>
         </div>
 
@@ -364,8 +389,8 @@ $son1YilZam = abonelikSon1YilZamOrani($id, (float)$sub['price']);
     <div class="bg-white dark:bg-slate-900 border border-purple-200 dark:border-purple-500/20 rounded-3xl p-6 shadow-sm space-y-4">
         <h2 class="text-xs font-bold uppercase tracking-wider text-purple-600 dark:text-purple-400 flex items-center justify-between">
             <span>💻 Dijital Servis & Giriş Bilgileri</span>
-            <?php if (!empty($sub['website_url'])): ?>
-                <a href="<?= htmlspecialchars($sub['website_url']) ?>" target="_blank" rel="noopener noreferrer" 
+            <?php $siteUrl = guvenliUrl($sub['website_url'] ?? ''); if ($siteUrl !== ''): ?>
+                <a href="<?= htmlspecialchars($siteUrl) ?>" target="_blank" rel="noopener noreferrer" 
                     class="text-xs text-purple-600 dark:text-purple-300 hover:underline flex items-center gap-1 font-semibold">
                     <span>Giriş Sayfasına Git</span>
                     <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14"></path></svg>
@@ -379,7 +404,7 @@ $son1YilZam = abonelikSon1YilZamOrani($id, (float)$sub['price']);
                 <div class="flex items-center justify-between">
                     <span class="text-sm font-semibold text-slate-900 dark:text-white font-mono select-all"><?= htmlspecialchars($sub['account_username'] ?? '-') ?></span>
                     <?php if (!empty($sub['account_username'])): ?>
-                    <button onclick="navigator.clipboard.writeText('<?= htmlspecialchars(addslashes($sub['account_username'] ?? '')) ?>'); toastBildirim('Kullanıcı adı kopyalandı');" 
+                    <button type="button" data-kopyala="<?= htmlspecialchars($sub['account_username']) ?>" data-kopya-mesaj="Kullanıcı adı kopyalandı" 
                         class="text-xs text-slate-400 hover:text-slate-800 dark:hover:text-white p-1 rounded transition" title="Kopyala">
                         <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"></path></svg>
                     </button>
@@ -394,10 +419,10 @@ $son1YilZam = abonelikSon1YilZamOrani($id, (float)$sub['price']);
                         <span id="password_display" class="text-sm font-semibold text-purple-600 dark:text-purple-300 font-mono tracking-widest select-all">••••••••••••</span>
                         <div class="flex items-center gap-1.5">
                             <button id="show_password_btn" type="button" 
-                                class="text-xs bg-purple-100 dark:bg-purple-600/20 hover:bg-purple-200 dark:hover:bg-purple-600/30 text-purple-700 dark:text-purple-300 px-2.5 py-1 rounded-lg transition font-semibold inline-flex items-center gap-1 cursor-pointer">
+                                class="text-xs bg-purple-100 dark:bg-purple-600/20 hover:bg-purple-200 dark:hover:bg-purple-600/30 text-purple-700 dark:text-purple-300 px-2.5 py-1 rounded-lg transition font-semibold cursor-pointer">
                                 <span>👁️</span> <span>Şifreyi Göster</span>
                             </button>
-                            <button id="hide_password_btn" type="button" onclick="gizleSifre()" class="hidden text-xs bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 px-2.5 py-1 rounded-lg transition font-semibold inline-flex items-center gap-1 cursor-pointer">
+                            <button id="hide_password_btn" type="button" <?= jsIslem('gizleSifre') ?> class="hidden text-xs bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 px-2.5 py-1 rounded-lg transition font-semibold cursor-pointer">
                                 <span>🙈</span> <span>Gizle</span>
                             </button>
                             <button id="copy_password_btn" type="button" class="hidden text-xs text-slate-400 hover:text-slate-800 dark:hover:text-white p-1 rounded transition" title="Kopyala">
@@ -432,7 +457,7 @@ $son1YilZam = abonelikSon1YilZamOrani($id, (float)$sub['price']);
                 <div class="flex items-center justify-between">
                     <span class="text-sm font-bold text-slate-900 dark:text-white font-mono select-all"><?= htmlspecialchars($sub['subscriber_no'] ?? '-') ?></span>
                     <?php if (!empty($sub['subscriber_no'])): ?>
-                    <button onclick="navigator.clipboard.writeText('<?= htmlspecialchars(addslashes($sub['subscriber_no'])) ?>'); toastBildirim('Abone no kopyalandı');" class="text-xs text-slate-400 hover:text-slate-800 dark:hover:text-white">
+                    <button type="button" data-kopyala="<?= htmlspecialchars($sub['subscriber_no']) ?>" data-kopya-mesaj="Abone no kopyalandı" class="text-xs text-slate-400 hover:text-slate-800 dark:hover:text-white">
                         <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"></path></svg>
                     </button>
                     <?php endif; ?>
@@ -566,7 +591,7 @@ $son1YilZam = abonelikSon1YilZamOrani($id, (float)$sub['price']);
                 </span>
             </div>
             <?php if ($canEdit && !empty($sub['post_commitment_price']) && (float)$sub['post_commitment_price'] > (float)$sub['price']): ?>
-            <button type="button" onclick="tarifeyeUyarla(<?= $sub['id'] ?>, '<?= htmlspecialchars(addslashes($sub['title'])) ?>', '<?= paraFormat($sub['post_commitment_price'], $sub['currency']) ?>')" class="px-3.5 py-2 bg-rose-600 hover:bg-rose-700 text-white rounded-xl font-bold transition shadow-sm whitespace-nowrap ml-auto sm:ml-0">
+            <button type="button" <?= jsIslem('tarifeyeUyarla', [(int)$sub['id'], $sub['title'], paraFormat($sub['post_commitment_price'], $sub['currency'])]) ?> class="px-3.5 py-2 bg-rose-600 hover:bg-rose-700 text-white rounded-xl font-bold transition shadow-sm whitespace-nowrap ml-auto sm:ml-0">
                 ⚡ Güncel Tarifeye Uyarla
             </button>
             <?php endif; ?>
@@ -607,7 +632,7 @@ $son1YilZam = abonelikSon1YilZamOrani($id, (float)$sub['price']);
                 <div class="flex items-center justify-between">
                     <span class="text-sm font-bold text-slate-900 dark:text-white font-mono select-all"><?= htmlspecialchars($sub['ins_policy_no'] ?: '-') ?></span>
                     <?php if (!empty($sub['ins_policy_no'])): ?>
-                    <button onclick="navigator.clipboard.writeText('<?= htmlspecialchars(addslashes($sub['ins_policy_no'])) ?>'); toastBildirim('Poliçe no kopyalandı');" class="text-xs text-slate-400 hover:text-slate-800 dark:hover:text-white" title="Kopyala">
+                    <button type="button" data-kopyala="<?= htmlspecialchars($sub['ins_policy_no']) ?>" data-kopya-mesaj="Poliçe no kopyalandı" class="text-xs text-slate-400 hover:text-slate-800 dark:hover:text-white" title="Kopyala">
                         <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"></path></svg>
                     </button>
                     <?php endif; ?>
@@ -682,7 +707,7 @@ $son1YilZam = abonelikSon1YilZamOrani($id, (float)$sub['price']);
                 <div class="flex items-center justify-between">
                     <span class="text-sm font-bold text-slate-900 dark:text-white font-mono select-all"><?= htmlspecialchars($sub['bes_contract_no'] ?: '-') ?></span>
                     <?php if (!empty($sub['bes_contract_no'])): ?>
-                    <button onclick="navigator.clipboard.writeText('<?= htmlspecialchars(addslashes($sub['bes_contract_no'])) ?>'); toastBildirim('Sözleşme no kopyalandı');" class="text-xs text-slate-400 hover:text-slate-800 dark:hover:text-white" title="Kopyala">
+                    <button type="button" data-kopyala="<?= htmlspecialchars($sub['bes_contract_no']) ?>" data-kopya-mesaj="Sözleşme no kopyalandı" class="text-xs text-slate-400 hover:text-slate-800 dark:hover:text-white" title="Kopyala">
                         <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"></path></svg>
                     </button>
                     <?php endif; ?>
@@ -778,16 +803,40 @@ $son1YilZam = abonelikSon1YilZamOrani($id, (float)$sub['price']);
         <?php endif; ?>
     </div>
 
+    <!-- Ödeme Geçmişi -->
+    <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-6 shadow-sm space-y-3">
+        <div class="flex items-center justify-between gap-3 pb-3 border-b border-slate-200 dark:border-slate-800">
+            <div>
+                <h2 class="text-base font-bold text-slate-900 dark:text-white">Ödeme geçmişi</h2>
+                <?php if ($odemeSayisi > 0): ?>
+                    <p class="text-xs text-slate-600 dark:text-slate-400 mt-0.5"><?= $odemeSayisi ?> ödeme, toplam <b><?= dovizMetni($odemeToplamlari) ?></b><?= $odemeSayisi > count($odemeler) ? ' (son ' . count($odemeler) . ' kayıt)' : '' ?></p>
+                <?php endif; ?>
+            </div>
+            <?php if ($canEdit): ?>
+                <button type="button" <?= jsIslem('odemeEkle', [(int)$sub['id']]) ?> class="flex-shrink-0 px-3 py-2 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 rounded-xl text-xs font-bold transition">
+                    + Geçmiş ödeme ekle
+                </button>
+            <?php endif; ?>
+        </div>
+        <?php if (empty($odemeler)): ?>
+            <p class="py-4 text-center text-xs text-slate-600 dark:text-slate-400">Henüz kayıtlı ödeme yok. "Ödendi" işaretlediğinizde burada görünür.</p>
+        <?php else: ?>
+            <?php require __DIR__ . '/components/odeme-satirlari.php'; ?>
+        <?php endif; ?>
+    </div>
+
     <!-- 4. Masraf Paylaşımı / Ortak Hesap (Family & Friends Sharing) -->
     <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-6 shadow-sm space-y-4">
         <div class="flex items-center justify-between pb-3 border-b border-slate-200 dark:border-slate-800">
             <div>
                 <h2 class="text-xs font-bold uppercase tracking-wider text-emerald-600 dark:text-emerald-400">👥 Masraf Paylaşımı & Ortak Hesap</h2>
-                <p class="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">Spotify Aile, Netflix vb. masrafı bölüştüğünüz kişileri ve ödeme durumlarını takip edin.</p>
+                <p class="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">Spotify Aile, Netflix vb. masrafı bölüştüğünüz kişiler. Durumlar içinde bulunulan dönem içindir; "Ödendi" işaretlenince geçmişe yazılır ve yeni dönem için sıfırlanır.</p>
             </div>
-            <button onclick="ortakEkleModal()" class="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold transition shadow-sm">
+            <?php if ($canEdit): ?>
+            <button type="button" <?= jsIslem('ortakEkleModal') ?> class="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold transition shadow-sm">
                 + Kişi Ekle
             </button>
+            <?php endif; ?>
         </div>
 
         <?php if (empty($shares)): ?>
@@ -803,14 +852,16 @@ $son1YilZam = abonelikSon1YilZamOrani($id, (float)$sub['price']);
                             <span class="text-slate-500 dark:text-slate-400"><?= htmlspecialchars($sh['notes'] ?? 'Ortak pay') ?></span>
                         </div>
                         <div class="flex items-center gap-3">
-                            <span class="font-bold text-slate-800 dark:text-slate-200"><?= paraFormat($sh['share_amount']) ?></span>
-                            <button onclick="toggleSharePaid(<?= $sh['id'] ?>, <?= $sh['is_paid'] ? 0 : 1 ?>)"
+                            <span class="font-bold text-slate-800 dark:text-slate-200"><?= paraFormat($sh['share_amount'], $sub['currency']) ?></span>
+                            <button type="button" <?= $canEdit ? jsIslem('toggleSharePaid', [(int)$sh['id'], $sh['is_paid'] ? 0 : 1]) : 'disabled' ?>
                                 class="px-2.5 py-1 rounded-lg text-xs font-bold transition <?= $sh['is_paid'] ? 'bg-emerald-50 dark:bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-500/30' : 'bg-rose-50 dark:bg-rose-500/20 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-500/30' ?>">
                                 <?= $sh['is_paid'] ? '✓ Ödedi' : '✗ Bekliyor' ?>
                             </button>
-                            <button onclick="silShare(<?= $sh['id'] ?>)" class="text-slate-400 hover:text-rose-600 p-1">
+                            <?php if ($canEdit): ?>
+                            <button type="button" <?= jsIslem('silShare', [(int)$sh['id']]) ?> class="text-slate-400 hover:text-rose-600 p-1">
                                 &times;
                             </button>
+                            <?php endif; ?>
                         </div>
                     </div>
                 <?php endforeach; ?>
@@ -944,7 +995,7 @@ $son1YilZam = abonelikSon1YilZamOrani($id, (float)$sub['price']);
 
 </div>
 
-<script>
+<script nonce="<?= cspNonce() ?>">
     let plainPasswordCache = '';
     const currentSubId = <?= (int)$sub['id'] ?>;
     let isSifreYukleniyor = false;
@@ -1039,12 +1090,12 @@ $son1YilZam = abonelikSon1YilZamOrani($id, (float)$sub['price']);
                                         gosterSifre(res2.password);
                                         toastBildirim('Şifre başarıyla çözüldü');
                                     } else {
-                                        Swal.fire('Doğrulama Başarısız', res2.message || 'Kod geçersiz!', 'error');
+                                        Swal.fire({ titleText: 'Doğrulama Başarısız', text: res2.message || 'Kod geçersiz!', icon: 'error' });
                                     }
                                 })
                                 .catch(err => {
                                     restoreBtn();
-                                    Swal.fire('Hata', 'Sunucu yanıt vermedi: ' + err.message, 'error');
+                                    Swal.fire({ titleText: 'Hata', text: 'Sunucu yanıt vermedi: ' + err.message, icon: 'error' });
                                 });
                         } else {
                             restoreBtn();
@@ -1052,12 +1103,12 @@ $son1YilZam = abonelikSon1YilZamOrani($id, (float)$sub['price']);
                     });
                 } else {
                     restoreBtn();
-                    Swal.fire('Hata', res.message || 'Şifre çözülemedi.', 'error');
+                    Swal.fire({ titleText: 'Hata', text: res.message || 'Şifre çözülemedi.', icon: 'error' });
                 }
             })
             .catch(err => {
                 restoreBtn();
-                Swal.fire('Bağlantı Hatası', 'Sunucu ile iletişim kurulamadı: ' + err.message, 'error');
+                Swal.fire({ titleText: 'Bağlantı Hatası', text: 'Sunucu ile iletişim kurulamadı: ' + err.message, icon: 'error' });
             });
     }
 
@@ -1123,6 +1174,16 @@ $son1YilZam = abonelikSon1YilZamOrani($id, (float)$sub['price']);
                         <input id="swal_person_name" class="swal2-input !m-0 !w-full !text-sm" placeholder="Örn: Ahmet Yılmaz">
                     </div>
                     <div>
+                        <label class="block text-xs font-bold text-slate-400 mb-1">Sistem Üyesi (isteğe bağlı)</label>
+                        <select id="swal_share_user" class="w-full p-3 border border-slate-300 dark:border-slate-700 rounded-lg text-sm">
+                            <option value="">Üye değil / bağlama</option>
+                            <?php foreach ($ortakAdaylari as $oa): ?>
+                            <option value="<?= (int)$oa['id'] ?>"><?= jsSablonMetni($oa['full_name'] ?: $oa['username']) ?></option>
+                            <?php endforeach; ?>
+                        </select>
+                        <p class="text-[11px] text-slate-400 mt-1">Seçilen üye bu aboneliğin detaylarını ve ekli belgesini görebilir.</p>
+                    </div>
+                    <div>
                         <label class="block text-xs font-bold text-slate-400 mb-1">Pay Tutarı (TL)</label>
                         <input id="swal_share_amount" class="swal2-input !m-0 !w-full !text-sm" placeholder="Örn: 50.00">
                     </div>
@@ -1138,21 +1199,21 @@ $son1YilZam = abonelikSon1YilZamOrani($id, (float)$sub['price']);
                     Swal.showValidationMessage('Lütfen kişi adı ve tutarı girin');
                     return false;
                 }
-                return { name, amount };
+                return { name, amount, userId: document.getElementById('swal_share_user').value };
             }
         }).then(result => {
             if (result.isConfirmed) {
                 fetch('ajax.php?action=ortak_ekle', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-                    body: `subscription_id=<?= $sub['id'] ?>&name=${encodeURIComponent(result.value.name)}&amount=${encodeURIComponent(result.value.amount)}&csrf_token=<?= $_SESSION['csrf_token'] ?>`
+                    body: `subscription_id=<?= $sub['id'] ?>&name=${encodeURIComponent(result.value.name)}&amount=${encodeURIComponent(result.value.amount)}&user_id=${encodeURIComponent(result.value.userId)}&csrf_token=<?= $_SESSION['csrf_token'] ?>`
                 })
                 .then(r => r.json())
                 .then(data => {
                     if (data.success) {
                         window.location.reload();
                     } else {
-                        Swal.fire('Hata', data.message || 'Eklenemedi', 'error');
+                        Swal.fire({ titleText: 'Hata', text: data.message || 'Eklenemedi', icon: 'error' });
                     }
                 });
             }
@@ -1189,52 +1250,6 @@ $son1YilZam = abonelikSon1YilZamOrani($id, (float)$sub['price']);
         });
     }
 
-    // Aboneliği Ödendi Olarak İşaretle (Periyodu Ötele)
-    function odendiIsaretle(id, baslik) {
-        Swal.fire({
-            title: 'Ödendi Olarak İşaretle',
-            text: `"${baslik}" için ödeme yapıldı olarak işaretlensin ve vade tarihi bir sonraki döneme ötelensin mi?`,
-            icon: 'question',
-            showCancelButton: true,
-            confirmButtonColor: '#10b981',
-            cancelButtonColor: '#64748b',
-            confirmButtonText: 'Evet, Ötelensin',
-            cancelButtonText: 'Vazgeç',
-            background: document.documentElement.classList.contains('dark') ? '#0f172a' : '#ffffff',
-            color: document.documentElement.classList.contains('dark') ? '#f8fafc' : '#0f172a'
-        }).then((result) => {
-            if (result.isConfirmed) {
-                fetch('ajax.php?action=odendi_isaretle', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-                    body: `subscription_id=${id}&csrf_token=<?= $_SESSION['csrf_token'] ?>`
-                })
-                .then(r => r.json())
-                .then(data => {
-                    if (data.success) {
-                        Swal.fire({
-                            icon: 'success',
-                            title: 'Başarılı!',
-                            text: data.message || 'Ödeme tarihi güncellendi.',
-                            showConfirmButton: false,
-                            timer: 1500,
-                            background: document.documentElement.classList.contains('dark') ? '#0f172a' : '#ffffff',
-                            color: document.documentElement.classList.contains('dark') ? '#f8fafc' : '#0f172a'
-                        }).then(() => window.location.reload());
-                    } else {
-                        Swal.fire({
-                            icon: 'error',
-                            title: 'Hata',
-                            text: data.message || 'İşlem gerçekleştirilemedi.',
-                            background: document.documentElement.classList.contains('dark') ? '#0f172a' : '#ffffff',
-                            color: document.documentElement.classList.contains('dark') ? '#f8fafc' : '#0f172a'
-                        });
-                    }
-                })
-                .catch(() => Swal.fire('Hata', 'Sunucu ile bağlantı kurulamadı.', 'error'));
-            }
-        });
-    }
 
     // Deneme Sürümünü Normal Aboneliğe Çevir
     function normalAboneligeCevir(id, baslik) {
@@ -1270,10 +1285,10 @@ $son1YilZam = abonelikSon1YilZamOrani($id, (float)$sub['price']);
                                 color: document.documentElement.classList.contains('dark') ? '#f8fafc' : '#0f172a'
                             }).then(() => window.location.reload());
                         } else {
-                            Swal.fire('Hata', data.message || 'İşlem gerçekleştirilemedi.', 'error');
+                            Swal.fire({ titleText: 'Hata', text: data.message || 'İşlem gerçekleştirilemedi.', icon: 'error' });
                         }
                     })
-                    .catch(() => Swal.fire('Hata', 'Sunucu ile bağlantı kurulamadı.', 'error'));
+                    .catch(() => Swal.fire({ titleText: 'Hata', text: 'Sunucu ile bağlantı kurulamadı.', icon: 'error' }));
             }
         });
     }
@@ -1312,10 +1327,10 @@ $son1YilZam = abonelikSon1YilZamOrani($id, (float)$sub['price']);
                                 color: document.documentElement.classList.contains('dark') ? '#f8fafc' : '#0f172a'
                             }).then(() => window.location.reload());
                         } else {
-                            Swal.fire('Hata', data.message || 'İşlem gerçekleştirilemedi.', 'error');
+                            Swal.fire({ titleText: 'Hata', text: data.message || 'İşlem gerçekleştirilemedi.', icon: 'error' });
                         }
                     })
-                    .catch(() => Swal.fire('Hata', 'Sunucu ile bağlantı kurulamadı.', 'error'));
+                    .catch(() => Swal.fire({ titleText: 'Hata', text: 'Sunucu ile bağlantı kurulamadı.', icon: 'error' }));
             }
         });
     }
@@ -1354,10 +1369,10 @@ $son1YilZam = abonelikSon1YilZamOrani($id, (float)$sub['price']);
                                 color: document.documentElement.classList.contains('dark') ? '#f8fafc' : '#0f172a'
                             }).then(() => window.location.reload());
                         } else {
-                            Swal.fire('Hata', data.message || 'İşlem gerçekleştirilemedi.', 'error');
+                            Swal.fire({ titleText: 'Hata', text: data.message || 'İşlem gerçekleştirilemedi.', icon: 'error' });
                         }
                     })
-                    .catch(() => Swal.fire('Hata', 'Sunucuya bağlanılamadı.', 'error'));
+                    .catch(() => Swal.fire({ titleText: 'Hata', text: 'Sunucuya bağlanılamadı.', icon: 'error' }));
             }
         });
     }

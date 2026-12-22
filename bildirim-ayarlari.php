@@ -14,8 +14,6 @@ if (!isset($_SESSION['role']) || $_SESSION['role'] !== 'ADMIN') {
     exit;
 }
 
-if (!isset($cspNonce)) { $cspNonce = ''; }
-
 $userId = (int)$_SESSION['user_id'];
 $mesaj = '';
 $mesajTuru = 'info';
@@ -127,7 +125,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         $mesaj = "$katBaslik için $gun gün kala bildirim kuralı başarıyla eklendi.";
                         $mesajTuru = 'success';
                     } catch (Exception $e) {
-                        $mesaj = "Kural kaydedilirken hata oluştu: " . $e->getMessage();
+                        sistemLogla("Kural kaydedilirken hata oluştu: " . $e->getMessage(), 'ERROR');
+                        $mesaj = "Kural kaydedilirken hata oluştu.";
                         $mesajTuru = 'error';
                     }
                 }
@@ -177,7 +176,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $mesaj = "$katBaslik için $silGun gün kuralı silindi.";
                 $mesajTuru = 'success';
             } catch (Exception $e) {
-                $mesaj = "Kural silinirken hata oluştu: " . $e->getMessage();
+                sistemLogla("Kural silinirken hata oluştu: " . $e->getMessage(), 'ERROR');
+                $mesaj = "Kural silinirken hata oluştu.";
                 $mesajTuru = 'error';
             }
         }
@@ -203,7 +203,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $mesaj = "Genel bildirim tercihleri başarıyla kaydedildi.";
             $mesajTuru = 'success';
         } catch (Exception $e) {
-            $mesaj = "Ayarlar kaydedilirken hata oluştu: " . $e->getMessage();
+            sistemLogla("Ayarlar kaydedilirken hata oluştu: " . $e->getMessage(), 'ERROR');
+            $mesaj = "Ayarlar kaydedilirken hata oluştu.";
             $mesajTuru = 'error';
         }
     }
@@ -338,7 +339,7 @@ require_once __DIR__ . '/header.php';
                             <span class="font-semibold text-slate-700 dark:text-slate-200 flex items-center gap-2 text-sm">
                                 📅 <span class="font-bold text-blue-600 dark:text-blue-400"><?= (int)$g ?></span> Gün Kala
                             </span>
-                            <form method="POST" onsubmit="return confirm('<?= (int)$g ?> gün kuralını silmek istediğinize emin misiniz?')">
+                            <form method="POST" data-onay="<?= (int)$g ?> gün kuralını silmek istediğinize emin misiniz?">
                                 <?= csrfAlaniniEkle() ?>
                                 <input type="hidden" name="active_tab" value="<?= htmlspecialchars($activeTab) ?>">
                                 <input type="hidden" name="kategori" value="<?= htmlspecialchars($activeTab) ?>">
@@ -385,7 +386,7 @@ require_once __DIR__ . '/header.php';
                         <input type="checkbox" name="monthly_summary_enabled" id="monthly_summary" <?= !empty($ayarlar['monthly_summary_enabled']) ? 'checked' : '' ?> class="w-4 h-4 mt-0.5 rounded text-blue-600 bg-white dark:bg-slate-700 border-slate-300 dark:border-slate-600">
                         <label for="monthly_summary" class="text-xs text-slate-700 dark:text-slate-300 cursor-pointer">
                             <span class="font-bold block text-sm">📊 Aylık Bütçe Özet Raporu</span>
-                            <span class="text-slate-500 dark:text-slate-400 text-[11px]">Her ayın 1'inde o ay yapılacak toplam harcamaları ve bütçe projeksiyonunu e-posta olarak gönderir.</span>
+                            <span class="text-slate-500 dark:text-slate-400 text-[11px]">Her ayın 1'inde aylık toplam giderinizi, en yüksek 5 kalemi ve geçen ay zamlananları e-posta olarak gönderir.</span>
                         </label>
                     </div>
 

@@ -30,7 +30,7 @@ $aktifKonumAd = $_SESSION['aktif_konum_ad'] ?? 'Tüm Konumlar';
 
 // Bu Ayki Ödemeleri ve Rutin Faturaları Çek
 $gunlukOdemeler = [];
-$buAyToplam = 0;
+$buAyToplamlari = [];
 
 try {
     // 1. next_payment_date bu aya denk gelen aktif abonelikler
@@ -80,7 +80,7 @@ try {
             'type' => 'due',
             'label' => $label
         ];
-        $buAyToplam += $fiyat;
+        $buAyToplamlari[$o['currency']] = ($buAyToplamlari[$o['currency']] ?? 0) + $fiyat;
         $eklenenTakvimSubIds[$o['id']] = true;
     }
 
@@ -181,7 +181,7 @@ try {
             'type' => 'due',
             'label' => 'Taksit Ödemesi'
         ];
-        $buAyToplam += $fiyat;
+        $buAyToplamlari[$tSig['currency']] = ($buAyToplamlari[$tSig['currency']] ?? 0) + $fiyat;
         $eklenenTakvimSubIds[$tSig['id']] = true;
     }
 
@@ -225,7 +225,7 @@ if ($sonrakiAy > 12) { $sonrakiAy = 1; $sonrakiYil++; }
 
             <div class="p-2.5 bg-blue-50 dark:bg-blue-500/10 border border-blue-200 dark:border-blue-500/20 rounded-2xl text-xs">
                 <span class="text-slate-500 dark:text-slate-400">Bu Ay Toplam:</span>
-                <strong class="text-blue-600 dark:text-blue-400 font-bold ml-1"><?= paraFormat($buAyToplam) ?></strong>
+                <strong class="text-blue-600 dark:text-blue-400 font-bold ml-1"><?= dovizMetni($buAyToplamlari) ?></strong>
             </div>
         </div>
     </div>
@@ -249,7 +249,7 @@ if ($sonrakiAy > 12) { $sonrakiAy = 1; $sonrakiYil++; }
             
             <!-- İlk günden önceki boş hücreler -->
             <?php for ($i = 1; $i < $ilkGunHaftanin; $i++): ?>
-                <div class="min-h-[85px] sm:min-h-[110px] p-2 bg-slate-100/50 dark:bg-slate-950/20 border border-slate-200/50 dark:border-slate-800/40 rounded-2xl opacity-40"></div>
+                <div class="min-h-[56px] sm:min-h-[110px] p-1 sm:p-2 bg-slate-100/50 dark:bg-slate-950/20 border border-slate-200/50 dark:border-slate-800/40 rounded-2xl opacity-40"></div>
             <?php endfor; ?>
 
             <!-- Ayın Günleri -->
@@ -262,32 +262,43 @@ if ($sonrakiAy > 12) { $sonrakiAy = 1; $sonrakiYil++; }
                 $isBugun = ($g === $bugunGun && $seciliAy === $bugunAy && $seciliYil === $bugunYil);
                 $gununOdemeleri = $gunlukOdemeler[$g] ?? [];
             ?>
-                <div class="min-h-[85px] sm:min-h-[110px] p-2 bg-slate-50/70 dark:bg-slate-950/60 border <?= $isBugun ? 'border-blue-500 ring-1 ring-blue-500 shadow-md shadow-blue-500/10' : 'border-slate-200 dark:border-slate-800/80 hover:border-slate-300 dark:hover:border-slate-700' ?> rounded-2xl flex flex-col justify-between transition">
+                <div class="min-h-[56px] sm:min-h-[110px] p-1 sm:p-2 bg-slate-50/70 dark:bg-slate-950/60 border <?= $isBugun ? 'border-blue-500 ring-1 ring-blue-500 shadow-md shadow-blue-500/10' : 'border-slate-200 dark:border-slate-800/80 hover:border-slate-300 dark:hover:border-slate-700' ?> rounded-xl sm:rounded-2xl flex flex-col justify-between transition relative">
                     <div class="flex items-center justify-between">
                         <span class="text-xs font-bold <?= $isBugun ? 'w-5 h-5 bg-blue-600 text-white rounded-full flex items-center justify-center text-[10px]' : 'text-slate-500 dark:text-slate-400' ?>">
                             <?= $g ?>
                         </span>
                         <?php if (!empty($gununOdemeleri)): ?>
-                            <span class="w-1.5 h-1.5 rounded-full bg-blue-500 dark:bg-blue-400"></span>
+                            <span class="hidden sm:block w-1.5 h-1.5 rounded-full bg-blue-500 dark:bg-blue-400"></span>
                         <?php endif; ?>
                     </div>
 
+                    <?php if (!empty($gununOdemeleri)): 
+                        $sadeceKesim = !in_array('due', array_column($gununOdemeleri, 'type'), true);
+                    ?>
+                        <!-- Mobil: güne dokununca aşağıdaki listede o güne gider -->
+                        <a href="#gun-<?= $g ?>" class="sm:hidden absolute inset-0 flex items-end justify-center pb-1.5 rounded-xl" aria-label="<?= $g ?> <?= $ayAdi ?>: <?= count($gununOdemeleri) ?> kayıt">
+                            <span class="min-w-[22px] px-1 py-0.5 rounded-full text-center text-xs font-bold text-white <?= $sadeceKesim ? 'bg-amber-700' : 'bg-blue-600' ?>"><?= count($gununOdemeleri) ?></span>
+                        </a>
+                    <?php endif; ?>
+
                     <!-- Gündeki Ödeme Hapları (Pills) -->
-                    <div class="space-y-1 mt-1 overflow-y-auto max-h-[70px]">
+                    <div class="hidden sm:block space-y-1 mt-1 overflow-y-auto max-h-[70px]">
                         <?php foreach ($gununOdemeleri as $item): ?>
                             <div class="group/pill flex items-center justify-between p-1 rounded-lg text-[10px] sm:text-xs leading-tight font-semibold transition cursor-pointer <?= $item['type'] === 'cut' ? 'bg-amber-50 dark:bg-amber-500/10 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-500/20 hover:bg-amber-100 dark:hover:bg-amber-500/20' : 'bg-blue-50 dark:bg-blue-500/10 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-500/20 hover:bg-blue-100 dark:hover:bg-blue-500/20' ?>"
-                                onclick="hapTiklandi(<?= $item['id'] ?>, '<?= htmlspecialchars(addslashes($item['clean_title'])) ?>', '<?= paraFormat($item['price'], $item['currency']) ?>', '<?= $item['label'] ?>')"
+                                <?= jsIslem('hapTiklandi', [(int)$item['id'], $item['clean_title'], paraFormat($item['price'], $item['currency']), $item['label']]) ?>
                                 title="<?= htmlspecialchars($item['title']) ?> (<?= $item['label'] ?>): <?= paraFormat($item['price'], $item['currency']) ?>">
                                 <div class="min-w-0 flex-1 truncate pr-1">
                                     <div class="font-bold truncate"><?= htmlspecialchars($item['title']) ?></div>
                                     <div class="opacity-80"><?= paraFormat($item['price'], $item['currency']) ?></div>
                                 </div>
+                                <?php if ($item['type'] === 'due'): ?>
                                 <button type="button" 
-                                    onclick="event.stopPropagation(); odendiIsaretle(<?= $item['id'] ?>, '<?= htmlspecialchars(addslashes($item['clean_title'])) ?>')" 
+                                    <?= jsIslem('odendiIsaretle', [(int)$item['id'], $item['clean_title']]) ?> 
                                     class="flex-shrink-0 px-1 py-0.5 text-[9px] font-bold bg-emerald-500 hover:bg-emerald-600 text-white rounded transition shadow-sm" 
                                     title="Ödendi olarak işaretle ve bir sonraki döneme ötele">
                                     ✓
                                 </button>
+                                <?php endif; ?>
                             </div>
                         <?php endforeach; ?>
                     </div>
@@ -297,6 +308,33 @@ if ($sonrakiAy > 12) { $sonrakiAy = 1; $sonrakiYil++; }
         </div>
 
     </div>
+
+    <!-- Mobil: ayın ödeme listesi -->
+    <?php if (!empty($gunlukOdemeler)): ksort($gunlukOdemeler); ?>
+    <div class="sm:hidden space-y-3">
+        <h2 class="text-base font-bold text-slate-900 dark:text-white"><?= $ayAdi ?> ödemeleri</h2>
+        <?php foreach ($gunlukOdemeler as $g => $gununOdemeleri): ?>
+            <section id="gun-<?= (int)$g ?>" class="scroll-mt-44 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 target:border-blue-500 target:ring-2 target:ring-blue-500 rounded-2xl p-4 shadow-sm">
+                <h3 class="text-xs font-bold text-slate-600 dark:text-slate-400"><?= (int)$g ?> <?= $ayAdi ?></h3>
+                <div class="divide-y divide-slate-100 dark:divide-slate-800">
+                    <?php foreach ($gununOdemeleri as $item): ?>
+                        <div class="py-3 flex items-center justify-between gap-3">
+                            <a href="abonelik-detay.php?id=<?= (int)$item['id'] ?>" class="min-w-0 flex-1">
+                                <span class="block text-sm font-bold text-slate-900 dark:text-white"><?= htmlspecialchars($item['title']) ?></span>
+                                <span class="block text-xs text-slate-600 dark:text-slate-400"><?= paraFormat($item['price'], $item['currency']) ?> &bull; <?= $item['label'] ?></span>
+                            </a>
+                            <?php if ($item['type'] === 'due'): ?>
+                                <button type="button" <?= jsIslem('odendiIsaretle', [(int)$item['id'], $item['clean_title']]) ?> class="flex-shrink-0 px-4 py-3 bg-emerald-700 hover:bg-emerald-800 text-white rounded-xl text-xs font-bold transition">
+                                    ✓ Ödendi
+                                </button>
+                            <?php endif; ?>
+                        </div>
+                    <?php endforeach; ?>
+                </div>
+            </section>
+        <?php endforeach; ?>
+    </div>
+    <?php endif; ?>
 
     <!-- Açıklama / Legend -->
     <div class="flex items-center gap-4 text-xs text-slate-500 dark:text-slate-400 pt-2">
@@ -312,10 +350,10 @@ if ($sonrakiAy > 12) { $sonrakiAy = 1; $sonrakiYil++; }
 
 </div>
 
-<script>
+<script nonce="<?= cspNonce() ?>">
     function hapTiklandi(id, baslik, tutar, label) {
         Swal.fire({
-            title: baslik,
+            titleText: baslik,
             html: `
                 <div class="text-sm text-slate-500 dark:text-slate-400 mt-2">
                     <div class="text-xl font-black text-slate-900 dark:text-white mb-1">${tutar}</div>
@@ -343,51 +381,6 @@ if ($sonrakiAy > 12) { $sonrakiAy = 1; $sonrakiYil++; }
         });
     }
 
-    function odendiIsaretle(id, baslik) {
-        Swal.fire({
-            title: 'Ödendi Olarak İşaretle',
-            text: `"${baslik}" için ödeme yapıldı olarak işaretlensin ve vade tarihi bir sonraki döneme ötelensin mi?`,
-            icon: 'question',
-            showCancelButton: true,
-            confirmButtonColor: '#10b981',
-            cancelButtonColor: '#64748b',
-            confirmButtonText: 'Evet, Ötelensin',
-            cancelButtonText: 'Vazgeç',
-            background: document.documentElement.classList.contains('dark') ? '#0f172a' : '#ffffff',
-            color: document.documentElement.classList.contains('dark') ? '#f8fafc' : '#0f172a'
-        }).then((result) => {
-            if (result.isConfirmed) {
-                fetch('ajax.php?action=odendi_isaretle', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-                    body: `subscription_id=${id}&csrf_token=<?= $_SESSION['csrf_token'] ?>`
-                })
-                .then(r => r.json())
-                .then(data => {
-                    if (data.success) {
-                        Swal.fire({
-                            icon: 'success',
-                            title: 'Başarılı!',
-                            text: data.message || 'Ödeme tarihi güncellendi.',
-                            showConfirmButton: false,
-                            timer: 1500,
-                            background: document.documentElement.classList.contains('dark') ? '#0f172a' : '#ffffff',
-                            color: document.documentElement.classList.contains('dark') ? '#f8fafc' : '#0f172a'
-                        }).then(() => window.location.reload());
-                    } else {
-                        Swal.fire({
-                            icon: 'error',
-                            title: 'Hata',
-                            text: data.message || 'İşlem gerçekleştirilemedi.',
-                            background: document.documentElement.classList.contains('dark') ? '#0f172a' : '#ffffff',
-                            color: document.documentElement.classList.contains('dark') ? '#f8fafc' : '#0f172a'
-                        });
-                    }
-                })
-                .catch(() => Swal.fire('Hata', 'Sunucu ile bağlantı kurulamadı.', 'error'));
-            }
-        });
-    }
 </script>
 
 <?php require_once __DIR__ . '/footer.php'; ?>

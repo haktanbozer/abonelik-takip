@@ -12,22 +12,35 @@ $userRole = $_SESSION['role'] ?? 'USER';
 $isAdmin = ($userRole === 'ADMIN');
 
 $id = (int)($_GET['id'] ?? 0);
+$odemeId = (int)($_GET['odeme'] ?? 0); // verilirse aboneliğin belgesi yerine ödeme dekontu indirilir
 $viewInline = !empty($_GET['view']); // 1 ise tarayıcıda aç (PDF / Resim), yoksa direkt indir
 
-if (!$id) {
+if (!$id && !$odemeId) {
     http_response_code(400);
     die("Geçersiz abonelik referansı.");
 }
 
 try {
-    $stmt = $pdo->prepare("SELECT id, user_id, payer_user_id, attachment_file, attachment_name FROM subscriptions WHERE id = ?");
-    $stmt->execute([$id]);
+    if ($odemeId) {
+        // Abonelik silindiyse yetki ödemeyi yapan kişiye göre belirlenir
+        $stmt = $pdo->prepare("
+            SELECT s.id, s.user_id, COALESCE(s.payer_user_id, p.payer_user_id) as payer_user_id,
+                   p.receipt_file as attachment_file, p.receipt_name as attachment_name
+            FROM payments p LEFT JOIN subscriptions s ON s.id = p.subscription_id
+            WHERE p.id = ?
+        ");
+        $stmt->execute([$odemeId]);
+    } else {
+        $stmt = $pdo->prepare("SELECT id, user_id, payer_user_id, attachment_file, attachment_name FROM subscriptions WHERE id = ?");
+        $stmt->execute([$id]);
+    }
     $sub = $stmt->fetch();
 
     if (!$sub) {
         http_response_code(404);
-        die("Abonelik kaydı bulunamadı.");
+        die("Kayıt bulunamadı.");
     }
+    $id = (int)$sub['id'];
 
     // Yetki & IDOR Kontrolü
     if (!$isAdmin) {
@@ -38,9 +51,8 @@ try {
             $yetkili = (bool)$stmtAcc->fetchColumn();
         }
         if (!$yetkili) {
-            $userEmail = $_SESSION['user_email'] ?? '';
-            $stmtShare = $pdo->prepare("SELECT 1 FROM subscription_shares WHERE subscription_id = ? AND (user_id = ? OR (person_email IS NOT NULL AND person_email != '' AND person_email = ?))");
-            $stmtShare->execute([$id, $userId, $userEmail]);
+            $stmtShare = $pdo->prepare("SELECT 1 FROM subscription_shares WHERE subscription_id = ? AND user_id = ?");
+            $stmtShare->execute([$id, $userId]);
             $yetkili = (bool)$stmtShare->fetchColumn();
         }
 
@@ -61,16 +73,14 @@ try {
     $baseDir  = realpath(__DIR__ . '/uploads/documents');
 
     // Path Traversal Koruması
-    if (!$realPath || !$baseDir || strpos($realPath, $baseDir) !== 0 || !file_exists($realPath)) {
+    if (!$realPath || !$baseDir || strpos($realPath, $baseDir . DIRECTORY_SEPARATOR) !== 0 || !file_exists($realPath)) {
         sistemLogla("Belge dosyası diskte bulunamadı veya geçersiz yol: Sub ID {$id}", 'WARNING');
         http_response_code(404);
         die("Belge dosyası sunucuda bulunamadı.");
     }
 
     // MIME Türü Belirleme
-    $finfo = finfo_open(FILEINFO_MIME_TYPE);
-    $mimeType = finfo_file($finfo, $realPath) ?: 'application/octet-stream';
-    finfo_close($finfo);
+    $mimeType = (new finfo(FILEINFO_MIME_TYPE))->file($realPath) ?: 'application/octet-stream';
 
     // Orijinal İsim
     $downloadName = $sub['attachment_name'] ?: basename($realPath);
@@ -82,7 +92,8 @@ try {
         ob_end_clean();
     }
 
-    // HTTP Başlıkları
+    // HTTP Başlıkları (sayfa CSP'si tarayıcının yerleşik PDF görüntüleyicisini engelleyebilir)
+    header_remove('Content-Security-Policy');
     header('Content-Type: ' . $mimeType);
     header('Content-Length: ' . filesize($realPath));
     header('Cache-Control: private, max-age=0, must-revalidate');

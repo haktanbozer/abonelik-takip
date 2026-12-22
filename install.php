@@ -4,8 +4,12 @@
  * stoktakip mimarisi referans alınarak geliştirilmiştir.
  */
 
+require_once __DIR__ . '/guvenlik.php';
+guvenlikBasliklariGonder();
+guvenlikDosyalariniOlustur();
+
 // Kurulum Kilidi ve Yetkisiz Erişim Engeli
-$envFile = __DIR__ . '/.env';
+$envFile = envDosyaYolu();
 $isInstalled = false;
 
 if (file_exists($envFile)) {
@@ -24,9 +28,8 @@ if ($isInstalled) {
         <meta charset="UTF-8">
         <meta name="viewport" content="width=device-width, initial-scale=1.0">
         <title>Sistem Zaten Kurulu - Abonelik Takip</title>
-        <script src="https://cdn.tailwindcss.com"></script>
-        <script>
-            tailwind.config = { darkMode: 'class' };
+    <link rel="stylesheet" href="dist/style.css?v=<?= filemtime(__DIR__ . '/dist/style.css') ?>">
+        <script nonce="<?= cspNonce() ?>">
             if (localStorage.getItem('color-theme') === 'dark') {
                 document.documentElement.classList.add('dark');
             } else {
@@ -39,7 +42,7 @@ if ($isInstalled) {
         <div class="max-w-md w-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-6 sm:p-8 text-center shadow-xl">
             <div class="w-16 h-16 bg-emerald-500/10 text-emerald-500 dark:text-emerald-400 rounded-2xl flex items-center justify-center mx-auto mb-4 text-3xl font-bold">✓</div>
             <h1 class="text-xl font-bold text-slate-900 dark:text-white mb-2">Sistem Zaten Kurulu</h1>
-            <p class="text-sm text-slate-600 dark:text-slate-400 mb-6 leading-relaxed">Abonelik Takip Sistemi başarıyla kurulmuş ve çalışır durumda. Tekrar kurulum yapmak için ana dizindeki <code>.env</code> dosyasını silmeniz gerekmektedir.</p>
+            <p class="text-sm text-slate-600 dark:text-slate-400 mb-6 leading-relaxed">Abonelik Takip Sistemi başarıyla kurulmuş ve çalışır durumda. Tekrar kurulum yapmak için <code>.env</code> dosyasını silmeniz gerekmektedir.</p>
             <a href="login.php" class="inline-block w-full py-3 bg-blue-600 hover:bg-blue-700 text-white rounded-xl font-bold text-sm transition shadow-md shadow-blue-500/20">Giriş Ekranına Git</a>
         </div>
     </body>
@@ -53,16 +56,18 @@ $success = null;
 
 // Otomatik Güvenli Token Üretimi
 $defaultCronSecret = bin2hex(random_bytes(16));
-$defaultAppSecret  = bin2hex(random_bytes(16));
-$defaultSalt       = bin2hex(random_bytes(8));
+$defaultAppSecret  = bin2hex(random_bytes(32));
+$defaultSalt       = bin2hex(random_bytes(16));
 
 // Sistem Uyumluluk Kontrolleri
 $requirements = [
-    'PHP Sürümü (>= 7.4)' => version_compare(PHP_VERSION, '7.4.0', '>='),
+    'PHP Sürümü (>= 7.3)' => PHP_VERSION_ID >= 70300,
     'PDO MySQL Eklentisi' => extension_loaded('pdo_mysql'),
     'OpenSSL Eklentisi' => extension_loaded('openssl'),
-    'cURL Eklentisi' => extension_loaded('curl'),
-    'Dizin Yazılabilirliği (Ana Dizin)' => is_writable(__DIR__),
+    'mbstring Eklentisi' => extension_loaded('mbstring'),
+    'Fileinfo Eklentisi' => extension_loaded('fileinfo'),
+    '.env Klasörü Yazılabilirliği' => is_writable(dirname($envFile)),
+    'Dizin Yazılabilirliği (uploads/documents/)' => is_writable(__DIR__ . '/uploads/documents'),
     'Dizin Yazılabilirliği (logs/)' => is_writable(__DIR__ . '/logs'),
     'Dizin Yazılabilirliği (sessions/)' => is_writable(__DIR__ . '/sessions')
 ];
@@ -82,7 +87,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['kurulum_yap'])) {
         $adminUser   = trim($_POST['admin_user'] ?? 'admin');
         $adminEmail  = trim($_POST['admin_email'] ?? '');
         $adminPass   = $_POST['admin_pass'] ?? '';
-        $adminPin    = trim($_POST['admin_pin'] ?? '1234');
+        $adminPin    = trim($_POST['admin_pin'] ?? '');
         $cronSecret  = trim($_POST['cron_secret'] ?? $defaultCronSecret);
 
         $smtpHost    = trim($_POST['smtp_host'] ?? '');
@@ -95,8 +100,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['kurulum_yap'])) {
 
         if (empty($adminUser) || empty($adminEmail) || empty($adminPass)) {
             $error = 'Yönetici kullanıcı adı, e-posta ve şifre zorunludur.';
-        } elseif (strlen($adminPass) < 6) {
-            $error = 'Yönetici şifresi en az 6 karakter olmalıdır.';
+        } elseif (!filter_var($adminEmail, FILTER_VALIDATE_EMAIL)) {
+            $error = 'Geçerli bir yönetici e-posta adresi girin.';
+        } elseif (!preg_match('/^[A-Za-z0-9_$\-]{1,64}$/', $dbName)) {
+            $error = 'Veritabanı adı yalnızca harf, rakam, alt çizgi, tire ve $ içerebilir.';
+        } elseif (strlen($cronSecret) < 16) {
+            $error = 'Cron güvenlik anahtarı en az 16 karakter olmalıdır.';
+        } elseif (mb_strlen($adminPass, 'UTF-8') < SIFRE_MIN_UZUNLUK) {
+            $error = 'Yönetici şifresi en az ' . SIFRE_MIN_UZUNLUK . ' karakter olmalıdır.';
         } elseif (strlen($adminPin) < 4) {
             $error = 'Master PIN (Şifre Çözme PIN Kodu) en az 4 haneli olmalıdır.';
         } else {
@@ -109,8 +120,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['kurulum_yap'])) {
                 ]);
 
                 // 2. Veritabanını Oluştur (Yoksa)
-                $pdo->exec("CREATE DATABASE IF NOT EXISTS `{$dbName}` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci");
-                $pdo->exec("USE `{$dbName}`");
+                try {
+                    $pdo->exec("USE `{$dbName}`");
+                } catch (PDOException $e) {
+                    $pdo->exec("CREATE DATABASE `{$dbName}` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci");
+                    $pdo->exec("USE `{$dbName}`");
+                }
+                $pdo->exec("SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci");
 
                 // 3. Tabloları Oluştur
                 $sql = "
@@ -478,14 +494,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['kurulum_yap'])) {
                     $locStmt->execute([$adminId, $dl[0], $dl[1], $dl[2]]);
                 }
 
-                // 7. Varsayılan Ödeme Yöntemi, Kredi Kartı ve Bildirim Ayarı
-                $pmStmt = $pdo->prepare("INSERT INTO `payment_methods` (`user_id`, `title`, `bank_name`, `card_type`, `is_auto_pay`) VALUES (?, ?, ?, ?, ?)");
-                $pmStmt->execute([$adminId, 'Maaş Hesabı (Vadesiz)', 'Garanti BBVA', 'bank_transfer', 1]);
-                $pmStmt->execute([$adminId, 'Fatura Hesabı', 'Enpara', 'bank_transfer', 1]);
-
-                $ccStmt = $pdo->prepare("INSERT INTO `credit_cards` (`user_id`, `bank_name`, `card_name`, `card_network`, `card_last_4`, `statement_cut_day`, `due_day`, `limit_amount`, `color`) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)");
-                $ccStmt->execute([$adminId, 'Garanti BBVA', 'Bonus Platinum', 'mastercard', '4892', 15, 25, 75000.00, 'from-slate-800 to-slate-950']);
-
+                // 7. Varsayılan Bildirim Ayarı
                 $notifStmt = $pdo->prepare("INSERT INTO `notification_settings` (`user_id`, `email_enabled`, `notify_trial_days`, `notify_commitment_days`, `notify_due_days`) VALUES (?, 1, '3,1', '30,15,3', '3,1')");
                 $notifStmt->execute([$adminId]);
 
@@ -507,7 +516,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['kurulum_yap'])) {
                 $envContent .= "DB_PASS=" . $escapeEnv($dbPass) . "\n\n";
 
                 $envContent .= "APP_ENV=production\n";
-                $appUrl = (isset($_SERVER['HTTPS']) && $_SERVER['HTTPS'] === 'on' ? "https" : "http") . "://{$_SERVER['HTTP_HOST']}" . dirname($_SERVER['SCRIPT_NAME']);
+                $envContent .= "APP_TIMEZONE=" . $escapeEnv('Europe/Istanbul') . "\n";
+                $appUrl = (httpsMi() ? "https" : "http") . "://{$_SERVER['HTTP_HOST']}" . dirname($_SERVER['SCRIPT_NAME']);
                 $envContent .= "APP_URL=" . $escapeEnv(rtrim($appUrl, '/\\')) . "\n";
                 $envContent .= "APP_SECRET_KEY=" . $escapeEnv($defaultAppSecret) . "\n";
                 $envContent .= "MASTER_SALT=" . $escapeEnv($defaultSalt) . "\n\n";
@@ -524,34 +534,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['kurulum_yap'])) {
                 $envContent .= "CRON_SECRET=" . $escapeEnv($cronSecret) . "\n";
                 $envContent .= "DEFAULT_CURRENCY=TRY\n";
 
-                file_put_contents(__DIR__ . '/.env', $envContent);
-                @chmod(__DIR__ . '/.env', 0600);
-
-                // 8. Belge Yükleme Klasörünü, index.php ve Güvenlik (.htaccess) Dosyasını Oluştur
-                $uploadDocDir = __DIR__ . '/uploads/documents';
-                if (!is_dir($uploadDocDir)) {
-                    @mkdir($uploadDocDir, 0755, true);
-                }
-
-                $indexDoc = $uploadDocDir . '/index.php';
-                if (!file_exists($indexDoc)) {
-                    @file_put_contents($indexDoc, "<?php\nheader(\"HTTP/1.1 403 Forbidden\");\nhttp_response_code(403);\nexit(\"403 Forbidden - Dogrudan erisim yasaktir.\");\n");
-                }
-
-                $htaccessDoc = $uploadDocDir . '/.htaccess';
-                if (!file_exists($htaccessDoc)) {
-                    $htaccessContent = "# Hassas Belge Klasörü - Doğrudan web erişimini tamamen engelle\n";
-                    $htaccessContent .= "<IfModule mod_authz_core.c>\n    Require all denied\n</IfModule>\n";
-                    $htaccessContent .= "<IfModule !mod_authz_core.c>\n    Order Deny,Allow\n    Deny from all\n</IfModule>\n\n";
-                    $htaccessContent .= "# PHP scriptlerinin doğrudan çalıştırılmasını engelle\n";
-                    $htaccessContent .= "<FilesMatch \"\\.(php|phtml|php3|php4|php5|php7|phps|pht|phar|inc|cgi|pl|py|sh|exe|asp|aspx)\$\">\n";
-                    $htaccessContent .= "    Order Allow,Deny\n    Deny from all\n";
-                    $htaccessContent .= "</FilesMatch>\n\n";
-                    $htaccessContent .= "<IfModule mod_php7.c>\n    php_flag engine off\n</IfModule>\n";
-                    $htaccessContent .= "<IfModule mod_php.c>\n    php_flag engine off\n</IfModule>\n";
-                    $htaccessContent .= "<IfModule mod_mime.c>\n    RemoveHandler .php .phtml .php3 .php4 .php5 .php7 .phps .pht .phar\n</IfModule>\n";
-                    $htaccessContent .= "SetHandler default-handler\n";
-                    @file_put_contents($htaccessDoc, $htaccessContent);
+                // Dosya baştan itibaren yalnızca sahibi tarafından okunabilir olsun
+                $eskiUmask = umask(0077);
+                $yazildi = file_put_contents($envFile, $envContent, LOCK_EX);
+                umask($eskiUmask);
+                if ($yazildi === false) {
+                    throw new RuntimeException('.env dosyası yazılamadı. Klasör izinlerini kontrol edin.');
                 }
 
                 $success = true;
@@ -563,20 +551,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['kurulum_yap'])) {
 }
 ?>
 <!DOCTYPE html>
-<html lang="tr">
+<html lang="tr" class="dark">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Kurulum Sihirbazı - Abonelik ve Fatura Takip</title>
-    <script src="https://cdn.tailwindcss.com"></script>
-    <script>
-        tailwind.config = { darkMode: 'class' };
-        if (localStorage.getItem('color-theme') === 'dark') {
-            document.documentElement.classList.add('dark');
-        } else {
-            document.documentElement.classList.remove('dark');
-        }
-    </script>
+    <link rel="stylesheet" href="dist/style.css?v=<?= filemtime(__DIR__ . '/dist/style.css') ?>">
     <link rel="icon" type="image/png" href="icons/favicon.png">
 </head>
 <body class="bg-slate-50 dark:bg-slate-950 text-slate-800 dark:text-slate-100 min-h-screen py-8 px-4 flex flex-col items-center justify-center transition-colors">
@@ -601,6 +581,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['kurulum_yap'])) {
             <p class="text-sm text-slate-300">
                 Veritabanı tabloları, varsayılan 12 abonelik kategorisi, şifreleme anahtarları ve <code>.env</code> yapılandırma dosyası başarıyla oluşturuldu.
             </p>
+            <?php $envKontrol = rtrim($appUrl, '/\\') . '/.env'; if ($envFile === __DIR__ . '/.env'): ?>
+            <p class="text-xs text-rose-300 bg-rose-500/10 border border-rose-500/20 rounded-xl p-3">
+                ⚠ Şimdi <a class="underline" target="_blank" rel="noopener" href="<?= htmlspecialchars($envKontrol) ?>"><?= htmlspecialchars($envKontrol) ?></a> adresini açın: <strong>403 veya 404</strong> görmelisiniz. Dosyanın içeriği görünüyorsa sunucunuz <code>.htaccess</code> okumuyordur; <code>nginx.conf.example</code> içindeki kuralları ekleyin.
+            </p>
+            <?php endif; ?>
             <div class="p-4 bg-slate-950/60 rounded-xl text-left text-xs font-mono text-slate-400 space-y-1">
                 <div><span class="text-slate-500">Yönetici Kullanıcı:</span> <strong class="text-slate-200"><?= htmlspecialchars($_POST['admin_user']) ?></strong></div>
                 <div><span class="text-slate-500">Yönetici E-Posta:</span> <strong class="text-slate-200"><?= htmlspecialchars($_POST['admin_email']) ?></strong></div>
@@ -608,7 +593,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['kurulum_yap'])) {
                 <div><span class="text-slate-500">Cron Token:</span> <strong class="text-amber-400 font-mono"><?= htmlspecialchars($_POST['cron_secret']) ?></strong></div>
             </div>
             <p class="text-xs text-amber-300 bg-amber-500/10 border border-amber-500/20 rounded-xl p-3">
-                🔒 <strong>Güvenlik İpucu:</strong> Kurulum tamamlandı. Sistem kurulu olduğu sürece bu sayfaya erişim otomatik olarak engellenir. Dilerseniz ek güvenlik için <code>install.php</code> dosyasını sunucunuzdan silebilirsiniz.
+                🔒 <strong>Güvenlik İpucu:</strong> Kurulum tamamlandı. Sistem kurulu olduğu sürece bu sayfaya erişim otomatik olarak engellenir. Yine de <code>install.php</code> dosyasını sunucunuzdan silin.
             </p>
             <a href="login.php" class="inline-block w-full py-3.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl font-bold text-sm transition shadow-lg shadow-blue-600/20">
                 Giriş Ekranına Git →
@@ -696,7 +681,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['kurulum_yap'])) {
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div>
                         <label class="block text-xs font-semibold text-slate-300 mb-1">Yönetici Giriş Şifresi</label>
-                        <input type="password" name="admin_pass" required minlength="6" placeholder="En az 6 karakter"
+                        <input type="password" name="admin_pass" required minlength="<?= SIFRE_MIN_UZUNLUK ?>" placeholder="En az <?= SIFRE_MIN_UZUNLUK ?> karakter"
                             class="w-full p-2.5 bg-slate-950 border border-slate-800 rounded-xl text-sm text-white focus:ring-2 focus:ring-purple-500 outline-none">
                     </div>
                     <div>
