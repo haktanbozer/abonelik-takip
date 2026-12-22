@@ -12,7 +12,7 @@ if (!defined('HEADER_INCLUDED') && !isset($pdo)) {
 }
 
 /** Uygulanan son migration. Yeni bir migration eklendiğinde bu değer onun adıyla değiştirilmelidir. */
-const SEMA_SON_SURUM = 'v25_beklenen_tutar';
+const SEMA_SON_SURUM = 'v26_giris_guvenligi';
 
 function semaGuncelle(PDO $pdo) {
     // Oturumda zaten doğrulanmışsa sıfır sorguyla hemen dön
@@ -514,6 +514,61 @@ function semaGuncelle(PDO $pdo) {
                 if (!$sutunVarMi('payments', 'expected_amount')) {
                     $pdo->exec("ALTER TABLE `payments` ADD COLUMN `expected_amount` DECIMAL(10, 2) NULL AFTER `amount`");
                 }
+            },
+            'v26_giris_guvenligi' => function($pdo) use ($sutunVarMi) {
+                if (!$sutunVarMi('users', 'totp_secret')) {
+                    $pdo->exec("
+                        ALTER TABLE `users`
+                            ADD COLUMN `totp_secret` VARCHAR(255) NULL,
+                            ADD COLUMN `totp_iv` VARCHAR(64) NULL,
+                            ADD COLUMN `totp_enabled_at` DATETIME NULL,
+                            ADD COLUMN `totp_last_step` BIGINT NOT NULL DEFAULT 0
+                    ");
+                }
+                $pdo->exec("
+                    CREATE TABLE IF NOT EXISTS `recovery_codes` (
+                        `id` INT AUTO_INCREMENT PRIMARY KEY,
+                        `user_id` INT NOT NULL,
+                        `code_hash` CHAR(64) NOT NULL,
+                        INDEX (`user_id`)
+                    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+                ");
+                $pdo->exec("
+                    CREATE TABLE IF NOT EXISTS `passkeys` (
+                        `id` INT AUTO_INCREMENT PRIMARY KEY,
+                        `user_id` INT NOT NULL,
+                        `name` VARCHAR(60) NOT NULL,
+                        `credential_hash` CHAR(64) NOT NULL UNIQUE,
+                        `credential_id` TEXT NOT NULL,
+                        `public_key` TEXT NOT NULL,
+                        `sign_count` BIGINT NOT NULL DEFAULT 0,
+                        `created_at` DATETIME NOT NULL,
+                        `last_used_at` DATETIME NULL,
+                        INDEX (`user_id`)
+                    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+                ");
+                $pdo->exec("
+                    CREATE TABLE IF NOT EXISTS `known_devices` (
+                        `user_id` INT NOT NULL,
+                        `device_hash` CHAR(64) NOT NULL,
+                        `last_seen` DATETIME NOT NULL,
+                        PRIMARY KEY (`user_id`, `device_hash`)
+                    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+                ");
+                $pdo->exec("
+                    CREATE TABLE IF NOT EXISTS `user_sessions` (
+                        `id` CHAR(32) NOT NULL PRIMARY KEY,
+                        `user_id` INT NOT NULL,
+                        `device_name` VARCHAR(60) NOT NULL,
+                        `ip_address` VARCHAR(45) NOT NULL,
+                        `device_hash` CHAR(64) NULL,
+                        `remember_selector` CHAR(24) NULL,
+                        `created_at` DATETIME NOT NULL,
+                        `last_seen` DATETIME NOT NULL,
+                        INDEX (`user_id`),
+                        INDEX (`remember_selector`)
+                    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+                ");
             }
         ];
 

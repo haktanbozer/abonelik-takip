@@ -19,18 +19,16 @@ if (isset($_GET['msg'])) {
         $error = 'Hesabınız bulunamadı. Lütfen yöneticinizle iletişime geçin.';
     } elseif ($_GET['msg'] === 'unauthorized') {
         $error = 'Bu sayfaya erişim için yönetici (Admin) yetkisi gerekmektedir.';
+    } elseif ($_GET['msg'] === 'session_revoked') {
+        $error = 'Bu cihazdaki oturum kapatıldı. Devam etmek için yeniden giriş yapın.';
     } elseif ($_GET['msg'] === 'session_expired') {
         $error = 'Şifreniz değiştirildiği için güvenlik nedeniyle mevcut oturumunuz sonlandırıldı. Lütfen yeni şifrenizle tekrar giriş yapın.';
     }
 }
 
 $ip_address = $_SERVER['REMOTE_ADDR'] ?? '127.0.0.1';
-$limit = 5;
-$lockout_minutes = 15;
-
 $attempt = false;
 $kilitli = false;
-$pencere = $lockout_minutes * 60;
 
 try {
     $stmt = $pdo->prepare("SELECT attempts, last_attempt, locked_until FROM login_attempts WHERE ip_address = ?");
@@ -46,107 +44,102 @@ try {
     sistemLogla("Login attempts tablosu hatası: " . $e->getMessage(), 'ERROR');
 }
 
-/** Hesaba (IP'den bağımsız) yapılan son hatalı denemeleri döndürür. */
-function hesapDenemeleri($hash) {
-    global $pdo;
-    try {
-        $stmt = $pdo->prepare("SELECT attempts, last_attempt, locked_until FROM account_login_attempts WHERE account_hash = ?");
-        $stmt->execute([$hash]);
-        return $stmt->fetch() ?: null;
-    } catch (Exception $e) {
-        sistemLogla("Hesap kilidi okunamadı: " . $e->getMessage(), 'ERROR');
-        return null;
+/** Hatalı şifre veya kodu bu IP adresine yazar; [hata metni, giriş kilitlendi mi] döner. */
+function hataliDeneme($ad, $metin) {
+    $d = ipHatasiKaydet($ad);
+    if ($d['kilitli']) {
+        sistemLogla("Brute-Force Şüphesi Kilitlendi: {$ad}", 'SECURITY');
+        return ['5 kez hatalı giriş yapıldı! Güvenliğiniz için giriş 15 dakika kilitlendi.', true];
     }
+    return [$metin . ' (Kalan deneme hakkı: ' . (5 - $d['sayi']) . ')', false];
+}
+
+// Şifresi doğrulanmış, ikinci adımı bekleyen giriş
+$bekleyen = $_SESSION['iki_adim'] ?? null;
+if ($bekleyen && (isset($_GET['vazgec']) || $bekleyen['zaman'] < time() - IKI_ADIM_SURE)) {
+    unset($_SESSION['iki_adim']);
+    if (!isset($_GET['vazgec'])) {
+        $error = 'Kod girme süresi doldu. Lütfen yeniden giriş yapın.';
+    }
+    $bekleyen = null;
 }
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && !$kilitli) {
     csrfKontrol($_POST['csrf_token'] ?? '');
 
-    $username = is_string($_POST['username'] ?? null) ? trim($_POST['username']) : '';
-    $password = is_string($_POST['password'] ?? null) ? $_POST['password'] : '';
-
-    if ($username === '' || $password === '') {
-        $error = 'Lütfen kullanıcı adı ve şifrenizi girin.';
-    } else {
-        $stmt = $pdo->prepare("SELECT id, username, email, password, full_name, role, status FROM users WHERE username = ? OR email = ?");
-        $stmt->execute([$username, $username]);
-        $user = $stmt->fetch();
-
-        // Kullanıcı adı ve e-posta aynı sayaca yazılsın; olmayan hesaplar da aynı şekilde davransın
-        $hesapHash = hash('sha256', $user ? 'id:' . $user['id'] : 'ad:' . mb_strtolower($username, 'UTF-8'));
-        $hesap = hesapDenemeleri($hesapHash);
-        $hesapKilitli = $hesap && !empty($hesap['locked_until']) && strtotime($hesap['locked_until']) > time();
-
-        // Kullanıcı yoksa da aynı süre harcansın ki yanıt süresinden hesap varlığı anlaşılmasın
-        $ornekHash = '$2y$10$usesomesillystringfore7hnbRJHxXVLeakoG8K30oukPsA.ztMG';
-        $sifreDogru = password_verify($password, $user ? $user['password'] : $ornekHash) && $user;
-
-        if ($hesapKilitli) {
-            $error = 'Bu hesaba çok fazla hatalı deneme yapıldı. Lütfen birkaç dakika sonra tekrar deneyin.';
-        } elseif ($sifreDogru) {
-            if (($user['status'] ?? 'active') === 'inactive') {
-                $error = 'Hesabınız askıya alınmıştır. Lütfen sistem yöneticisi ile görüşün.';
-                sistemLogla("Pasif Kullanıcı Giriş Denemesi: {$user['username']}", 'WARNING');
-            } else {
-                // Başarılı giriş: Brute force kayıtlarını temizle
-                try {
-                    $pdo->prepare("DELETE FROM login_attempts WHERE ip_address = ?")->execute([$ip_address]);
-                    $pdo->prepare("DELETE FROM account_login_attempts WHERE account_hash = ?")->execute([$hesapHash]);
-                } catch (Exception $e) {
-                    sistemLogla("Giriş sayaçları temizlenemedi: " . $e->getMessage(), 'ERROR');
-                }
-
-                if (password_needs_rehash($user['password'], PASSWORD_DEFAULT)) {
-                    $pdo->prepare("UPDATE users SET password = ? WHERE id = ?")->execute([password_hash($password, PASSWORD_DEFAULT), $user['id']]);
-                }
-
-                // Session yenile
-                oturumAc($user);
-                if (!empty($_POST['remember_me'])) {
-                    hatirlaOlustur($user['id']);
-                }
-
-                sistemLogla("Başarılı Giriş: {$user['username']} ({$user['role']}) ({$ip_address})", 'AUTH');
-
+    if (isset($_POST['kod'])) {
+        $user = null;
+        if ($bekleyen) {
+            $stmt = $pdo->prepare("SELECT id, username, email, full_name, role, status, password_changed_at FROM users WHERE id = ?");
+            $stmt->execute([$bekleyen['id']]);
+            $user = $stmt->fetch();
+            // Bu arada hesap dondurulmuş veya şifre değişmiş olabilir
+            if (!$user || $user['status'] === 'inactive' || (!empty($user['password_changed_at']) && strtotime($user['password_changed_at']) > $bekleyen['zaman'])) {
+                unset($_SESSION['iki_adim']);
+                $bekleyen = $user = null;
+            }
+        }
+        if (!$user) {
+            $error = $error ?: 'Lütfen yeniden giriş yapın.';
+        } else {
+            $sonuc = ikinciAdimDogrula($user['id'], $_POST['kod']);
+            if ($sonuc === '') {
+                girisiTamamla($user, $bekleyen['hatirla'], 'şifre ve doğrulama koduyla');
                 header("Location: secim.php");
                 exit;
             }
-        } else {
-            // Hatalı giriş: süresi geçmiş denemeler sayılmaz, sayaç baştan başlar
-            $sayac = function ($kayit) use ($pencere) {
-                $guncel = $kayit && empty($kayit['locked_until']) && strtotime($kayit['last_attempt']) > time() - $pencere;
-                return ($guncel ? (int)$kayit['attempts'] : 0) + 1;
-            };
-            $simdi = date('Y-m-d H:i:s');
-
-            // IP bazlı: 5 hatada 15 dakika
-            $new_count = $sayac($attempt);
-            $locked_until = $new_count >= $limit ? date('Y-m-d H:i:s', time() + $pencere) : null;
-            // Hesap bazlı: 20 hatada 5 dakika. Eşik yüksek, süre kısa tutulur ki hesap sahibi kolayca dışarıda bırakılamasın
-            $hesapSayisi = $sayac($hesap);
-            $hesapKilit = $hesapSayisi >= 20 ? date('Y-m-d H:i:s', time() + 300) : null;
-
-            try {
-                $pdo->prepare("INSERT INTO login_attempts (ip_address, username, attempts, last_attempt, locked_until) VALUES (?, ?, ?, ?, ?)
-                    ON DUPLICATE KEY UPDATE username = VALUES(username), attempts = VALUES(attempts), last_attempt = VALUES(last_attempt), locked_until = VALUES(locked_until)")
-                    ->execute([$ip_address, mb_substr($username, 0, 50, 'UTF-8'), $new_count, $simdi, $locked_until]);
-                $pdo->prepare("INSERT INTO account_login_attempts (account_hash, attempts, last_attempt, locked_until) VALUES (?, ?, ?, ?)
-                    ON DUPLICATE KEY UPDATE attempts = VALUES(attempts), last_attempt = VALUES(last_attempt), locked_until = VALUES(locked_until)")
-                    ->execute([$hesapHash, $hesapSayisi, $simdi, $hesapKilit]);
-            } catch (Exception $e) {
-                sistemLogla("Giriş denemesi kaydedilemedi: " . $e->getMessage(), 'ERROR');
-            }
-
-            if ($locked_until) {
-                $kilitli = true;
-                $error = "{$limit} kez hatalı giriş yapıldı! Güvenliğiniz için giriş {$lockout_minutes} dakika kilitlendi.";
-                sistemLogla("Brute-Force Şüphesi Kilitlendi: {$username} ({$ip_address})", 'SECURITY');
+            if ($sonuc === 'kilitli') {
+                unset($_SESSION['iki_adim']);
+                $bekleyen = null;
+                $error = 'Çok fazla hatalı kod girildi. 30 dakika sonra tekrar deneyin.';
             } else {
-                $kalan = $limit - $new_count;
-                $error = "Hatalı kullanıcı adı veya şifre! (Kalan deneme hakkı: {$kalan})";
+                list($error, $kilitli) = hataliDeneme($user['username'], 'Kod hatalı veya daha önce kullanıldı.');
             }
-            if ($hesapKilit) {
-                sistemLogla("Hesap girişi geçici olarak kilitlendi: {$username} ({$ip_address})", 'SECURITY');
+        }
+    } else {
+        unset($_SESSION['iki_adim']);
+        $bekleyen = null;
+        $username = is_string($_POST['username'] ?? null) ? trim($_POST['username']) : '';
+        $password = is_string($_POST['password'] ?? null) ? $_POST['password'] : '';
+
+        if ($username === '' || $password === '') {
+            $error = 'Lütfen kullanıcı adı ve şifrenizi girin.';
+        } else {
+            $stmt = $pdo->prepare("SELECT id, username, email, password, full_name, role, status, totp_enabled_at FROM users WHERE username = ? OR email = ?");
+            $stmt->execute([$username, $username]);
+            $user = $stmt->fetch();
+
+            // Kullanıcı adı ve e-posta aynı sayaca yazılsın; olmayan hesaplar da aynı şekilde davransın
+            $hesapHash = $user ? hesapAnahtari($user['id']) : hash('sha256', 'ad:' . mb_strtolower($username, 'UTF-8'));
+
+            // Kullanıcı yoksa da aynı süre harcansın ki yanıt süresinden hesap varlığı anlaşılmasın
+            $ornekHash = '$2y$10$usesomesillystringfore7hnbRJHxXVLeakoG8K30oukPsA.ztMG';
+            $sifreDogru = password_verify($password, $user ? $user['password'] : $ornekHash) && $user;
+
+            if (hesapKilitliMi($hesapHash)) {
+                $error = 'Bu hesaba çok fazla hatalı deneme yapıldı. Lütfen birkaç dakika sonra tekrar deneyin.';
+            } elseif (!$sifreDogru) {
+                // Hesap bazlı eşik yüksek, süre kısa tutulur ki hesap sahibi kolayca dışarıda bırakılamasın
+                if (denemeArtir('account_login_attempts', 'account_hash', $hesapHash, 20, 300)['kilitli']) {
+                    sistemLogla("Hesap girişi geçici olarak kilitlendi: {$username}", 'SECURITY');
+                }
+                list($error, $kilitli) = hataliDeneme($username, 'Hatalı kullanıcı adı veya şifre!');
+            } elseif (($user['status'] ?? 'active') === 'inactive') {
+                $error = 'Hesabınız askıya alınmıştır. Lütfen sistem yöneticisi ile görüşün.';
+                sistemLogla("Pasif Kullanıcı Giriş Denemesi: {$user['username']}", 'WARNING');
+            } else {
+                if (password_needs_rehash($user['password'], PASSWORD_DEFAULT)) {
+                    $pdo->prepare("UPDATE users SET password = ? WHERE id = ?")->execute([password_hash($password, PASSWORD_DEFAULT), $user['id']]);
+                }
+                if ($user['totp_enabled_at']) {
+                    session_regenerate_id(true);
+                    $_SESSION['iki_adim'] = ['id' => $user['id'], 'zaman' => time(), 'hatirla' => !empty($_POST['remember_me'])];
+                    header("Location: login.php");
+                } else {
+                    girisiTamamla($user, !empty($_POST['remember_me']), 'şifreyle');
+                    header("Location: secim.php");
+                }
+                exit;
             }
         }
     }
@@ -199,17 +192,32 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && !$kilitli) {
             </div>
         <?php endif; ?>
 
-        <?php if (!$kilitli): ?>
+        <?php if (!$kilitli && $bekleyen): ?>
         <form method="POST" class="space-y-4">
             <?= csrfAlaniniEkle() ?>
             <div>
-                <label class="block text-xs font-bold text-slate-600 dark:text-slate-400 uppercase tracking-wider mb-1.5">Kullanıcı Adı veya E-Posta</label>
-                <input type="text" name="username" required autocomplete="username"
+                <label for="kod" class="block text-sm font-bold text-slate-700 dark:text-slate-300 mb-1.5">Doğrulama kodu</label>
+                <input type="text" name="kod" id="kod" required autofocus autocomplete="one-time-code" inputmode="numeric" maxlength="20" aria-describedby="kod-aciklama"
+                    class="w-full p-3 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none text-slate-900 dark:text-white text-lg text-center tracking-wider transition">
+                <p id="kod-aciklama" class="mt-2 text-xs text-slate-600 dark:text-slate-400">Doğrulama uygulamanızdaki 6 haneli kodu girin.</p>
+            </div>
+            <button type="submit" class="w-full bg-blue-600 hover:bg-blue-700 active:bg-blue-800 text-white font-bold py-3.5 rounded-xl transition shadow-lg shadow-blue-600/30 text-sm">Doğrula</button>
+            <div class="flex items-center justify-between text-sm">
+                <button type="button" id="kurtarma-ac" class="py-2 font-semibold text-blue-600 dark:text-blue-400">Kurtarma kodu kullan</button>
+                <a href="login.php?vazgec=1" class="py-2 text-slate-600 dark:text-slate-400">Vazgeç</a>
+            </div>
+        </form>
+        <?php elseif (!$kilitli): ?>
+        <form method="POST" class="space-y-4">
+            <?= csrfAlaniniEkle() ?>
+            <div>
+                <label for="username" class="block text-xs font-bold text-slate-600 dark:text-slate-400 uppercase tracking-wider mb-1.5">Kullanıcı Adı veya E-Posta</label>
+                <input type="text" name="username" id="username" required autocomplete="username"
                     class="w-full p-3 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none text-slate-900 dark:text-white text-sm transition">
             </div>
             <div>
-                <label class="block text-xs font-bold text-slate-600 dark:text-slate-400 uppercase tracking-wider mb-1.5">Şifre</label>
-                <input type="password" name="password" required autocomplete="current-password"
+                <label for="password" class="block text-xs font-bold text-slate-600 dark:text-slate-400 uppercase tracking-wider mb-1.5">Şifre</label>
+                <input type="password" name="password" id="password" required autocomplete="current-password"
                     class="w-full p-3 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none text-slate-900 dark:text-white text-sm transition">
             </div>
             <div class="flex items-center justify-between text-xs text-slate-600 dark:text-slate-400 pt-1">
@@ -222,6 +230,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && !$kilitli) {
                 class="w-full bg-blue-600 hover:bg-blue-700 active:bg-blue-800 text-white font-bold py-3.5 rounded-xl transition shadow-lg shadow-blue-600/30 text-sm">
                 Güvenli Giriş Yap
             </button>
+            <button type="button" id="passkey-giris" hidden
+                class="w-full border border-slate-300 dark:border-slate-700 text-slate-800 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 font-bold py-3.5 rounded-xl transition text-sm">
+                Parmak izi veya Face ID ile gir
+            </button>
+            <p id="passkey-hata" role="alert" class="text-center text-sm font-semibold text-rose-700 dark:text-rose-400" hidden></p>
         </form>
         <?php else: ?>
             <div class="text-center py-4 space-y-3">
@@ -273,6 +286,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && !$kilitli) {
             });
         }
     </script>
+    <script src="assets/kimlik.js?v=<?= filemtime(__DIR__ . '/assets/kimlik.js') ?>"></script>
     <script src="assets/app.js?v=<?= filemtime(__DIR__ . '/assets/app.js') ?>"></script>
 </body>
 </html>

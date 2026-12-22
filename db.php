@@ -182,6 +182,8 @@ function csrfAlaniniEkle() {
 
 // 7. Kullanıcı Doğrulama ve Güvenlik
 // 7.1. "Beni Hatırla": çerezde seçici + gizli anahtar, veritabanında yalnızca anahtarın özeti tutulur
+require_once __DIR__ . '/kimlik.php';
+
 const HATIRLA_CEREZI = 'ABONELIK_HATIRLA';
 const HATIRLA_GUN = 30;
 
@@ -203,6 +205,7 @@ function hatirlaOlustur($userId) {
         $pdo->prepare("INSERT INTO remember_tokens (selector, token_hash, user_id, created_at, expires_at) VALUES (?, ?, ?, ?, ?)")
             ->execute([$secici, hash('sha256', $anahtar), $userId, date('Y-m-d H:i:s'), date('Y-m-d H:i:s', $bitis)]);
         hatirlaCerezi($secici . ':' . $anahtar, $bitis);
+        oturumaHatirlaBagla($secici);
     } catch (Exception $e) {
         sistemLogla("Beni hatırla kaydı oluşturulamadı: " . $e->getMessage(), 'ERROR');
     }
@@ -250,6 +253,8 @@ function hatirlaIleGir() {
         return false;
     }
     oturumAc($kayit);
+    oturumaHatirlaBagla($m[1]);
+    cihaziTani($kayit, '"Beni hatırla" kaydıyla');
     sistemLogla("Beni Hatırla ile Giriş: {$kayit['username']}", 'AUTH');
     return true;
 }
@@ -263,9 +268,18 @@ function oturumAc(array $kullanici) {
     $_SESSION['user_name'] = $kullanici['full_name'] ?? $kullanici['username'];
     $_SESSION['role'] = $kullanici['role'] ?? 'USER';
     $_SESSION['login_time'] = time();
+    oturumKaydet($kullanici['id']);
 }
 
 function oturumuKapat() {
+    global $pdo;
+    if (!empty($_SESSION['oturum_id'])) {
+        try {
+            $pdo->prepare("DELETE FROM user_sessions WHERE id = ?")->execute([$_SESSION['oturum_id']]);
+        } catch (Exception $e) {
+            sistemLogla("Oturum kaydı silinemedi: " . $e->getMessage(), 'ERROR');
+        }
+    }
     $_SESSION = [];
     if (ini_get("session.use_cookies") && !headers_sent()) {
         $params = session_get_cookie_params();
@@ -279,11 +293,33 @@ function oturumuKapat() {
     }
 }
 
+function oturumSahibi() {
+    global $pdo;
+    try {
+        $stmt = $pdo->prepare("
+            SELECT u.id, u.username, u.email, u.full_name, u.role, u.status, u.password_changed_at, os.last_seen
+            FROM users u LEFT JOIN user_sessions os ON os.user_id = u.id AND os.id = ?
+            WHERE u.id = ?
+        ");
+        $stmt->execute([$_SESSION['oturum_id'] ?? '', $_SESSION['user_id']]);
+        return $stmt->fetch();
+    } catch (PDOException $e) {
+        if ($e->getCode() !== '42S02') {
+            throw $e;
+        }
+        // Oturum tablosu oluşturulamamış (ör. veritabanı yetkisi eksik): site yine de açılabilsin
+        sistemLogla("Oturum tablosu yok: " . $e->getMessage(), 'ERROR');
+        $stmt = $pdo->prepare("SELECT id, username, email, full_name, role, status, password_changed_at, ? AS last_seen FROM users WHERE id = ?");
+        $stmt->execute([tarihSaat(), $_SESSION['user_id']]);
+        return $stmt->fetch();
+    }
+}
+
 /**
  * Oturumu veritabanıyla karşılaştırır; rol ve durum her istekte güncellenir.
  * Sayfalar ve AJAX aynı kontrolü kullanır.
  *
- * @return string Geçerliyse '', değilse neden: 'login' | 'deleted' | 'inactive' | 'session_expired' | 'error'
+ * @return string Geçerliyse '', değilse neden: 'login' | 'deleted' | 'inactive' | 'session_expired' | 'session_revoked' | 'error'
  */
 function oturumDogrula() {
     global $pdo;
@@ -295,9 +331,7 @@ function oturumDogrula() {
         return $sonuc = 'login';
     }
     try {
-        $stmt = $pdo->prepare("SELECT id, username, email, full_name, role, status, password_changed_at FROM users WHERE id = ?");
-        $stmt->execute([$_SESSION['user_id']]);
-        $kullanici = $stmt->fetch();
+        $kullanici = oturumSahibi();
     } catch (PDOException $e) {
         sistemLogla("Kullanıcı Doğrulama Hatası: " . $e->getMessage(), 'ERROR');
         return $sonuc = 'error';
@@ -312,7 +346,23 @@ function oturumDogrula() {
         // Şifre, bu oturum açıldıktan sonra değişmiş
         sistemLogla("Şifre Değişimi Nedeniyle Oturum Düşürüldü: {$kullanici['username']} (ID: {$kullanici['id']})", 'SECURITY');
         $sonuc = 'session_expired';
+    } elseif (isset($_SESSION['oturum_id']) && $kullanici['last_seen'] === null) {
+        // Kaydı silinmiş oturum. Hatırlama kaydı duruyorsa uzaktan kapatılmamış, yalnızca yenilenmiştir
+        unset($_SESSION['user_id'], $_SESSION['oturum_id']);
+        if (hatirlaIleGir()) {
+            $_SESSION['user_data'] = oturumSahibi();
+            return $sonuc = '';
+        }
+        $sonuc = 'session_revoked';
     } else {
+        if (!isset($_SESSION['oturum_id'])) {
+            // Oturum listesi eklenmeden önce açılmış oturum
+            cihaziTani($kullanici);
+            oturumKaydet($kullanici['id']);
+        } elseif (strtotime($kullanici['last_seen']) < time() - 300) {
+            $pdo->prepare("UPDATE user_sessions SET last_seen = ?, ip_address = ? WHERE id = ?")
+                ->execute([tarihSaat(), $_SERVER['REMOTE_ADDR'] ?? '', $_SESSION['oturum_id']]);
+        }
         $_SESSION['user_data'] = $kullanici;
         $_SESSION['role'] = $kullanici['role'] ?? 'USER';
         return $sonuc = '';

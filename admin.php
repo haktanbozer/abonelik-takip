@@ -120,6 +120,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $stmt->execute([$username, $email, $role, $full_name, $status, $id]);
             }
 
+            if ($password !== '') {
+                oturumlariKapat($id);
+            }
+
             // Mekan yetkilerini senkronize et
             $locIds = array_map('intval', $_POST['location_ids'] ?? []);
             $pdo->prepare("DELETE FROM location_access WHERE user_id = ?")->execute([$id]);
@@ -131,6 +135,22 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
 
             $mesaj = "Kullanıcı bilgileri ve mekan yetkileri güncellendi.";
+            $mesajTuru = 'success';
+        }
+    }
+    // Telefonunu ve kurtarma kodlarını kaybeden üye için
+    elseif (isset($_POST['giris_sifirla'])) {
+        $id = (int)$_POST['giris_sifirla'];
+        if ($id == $_SESSION['user_id']) {
+            $mesaj = "Kendi ayarlarınızı Giriş Güvenliği sayfasından yönetin.";
+            $mesajTuru = 'error';
+        } else {
+            ikiAdimiKapat($id);
+            $pdo->prepare("DELETE FROM passkeys WHERE user_id = ?")->execute([$id]);
+            oturumlariKapat($id);
+            guvenlikPostasi($id, 'İki adımlı giriş kapatıldı', 'Yöneticiniz hesabınızdaki iki adımlı girişi ve kayıtlı passkey\'leri sıfırladı, açık oturumlarınızı kapattı. Şifrenizle girip yeniden kurabilirsiniz.');
+            sistemLogla("Giriş güvenliği sıfırlandı: User ID {$id}", 'ADMIN');
+            $mesaj = "Üyenin iki adımlı girişi ve passkey'leri sıfırlandı, oturumları kapatıldı.";
             $mesajTuru = 'success';
         }
     }
@@ -170,7 +190,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
                 // 4. Yetki ve güvenlik tablolarını temizle
                 $pdo->prepare("DELETE FROM location_access WHERE user_id = ?")->execute([$silId]);
-                $pdo->prepare("DELETE FROM remember_tokens WHERE user_id = ?")->execute([$silId]);
+                foreach (['remember_tokens', 'user_sessions', 'known_devices', 'recovery_codes', 'passkeys'] as $tablo) {
+                    $pdo->prepare("DELETE FROM {$tablo} WHERE user_id = ?")->execute([$silId]);
+                }
                 $pdo->prepare("DELETE FROM notification_settings WHERE user_id = ?")->execute([$silId]);
                 $pdo->prepare("UPDATE subscription_shares SET user_id = NULL WHERE user_id = ?")->execute([$silId]);
                 try {
@@ -210,6 +232,9 @@ if (isset($_GET['edit_user'])) {
         $uLocStmt = $pdo->prepare("SELECT location_id FROM location_access WHERE user_id = ?");
         $uLocStmt->execute([(int)$duzenleUser['id']]);
         $userAllowedLocIds = $uLocStmt->fetchAll(PDO::FETCH_COLUMN);
+        $pkStmt = $pdo->prepare("SELECT COUNT(*) FROM passkeys WHERE user_id = ?");
+        $pkStmt->execute([(int)$duzenleUser['id']]);
+        $ekGiris = $duzenleUser['totp_enabled_at'] || $pkStmt->fetchColumn() > 0;
     }
 }
 
@@ -338,6 +363,14 @@ require_once __DIR__ . '/header.php';
                             <?php endif; ?>
                         </div>
                     </form>
+                    <?php if ($duzenleUser && $ekGiris && $duzenleUser['id'] != $_SESSION['user_id']): ?>
+                    <form method="POST" data-onay="Üyenin iki adımlı girişi ve passkey'leri silinecek, oturumları kapatılacak. Devam edilsin mi?" class="border-t border-slate-100 dark:border-slate-800 pt-4">
+                        <?= csrfAlaniniEkle() ?>
+                        <input type="hidden" name="giris_sifirla" value="<?= (int)$duzenleUser['id'] ?>">
+                        <p class="text-sm text-slate-600 dark:text-slate-400 mb-3">Üye telefonunu veya kurtarma kodlarını kaybettiyse ek giriş yöntemlerini sıfırlayın. Şifresi değişmez.</p>
+                        <button type="submit" class="w-full py-3 rounded-xl text-sm font-bold bg-rose-50 dark:bg-rose-900/30 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800">Giriş güvenliğini sıfırla</button>
+                    </form>
+                    <?php endif; ?>
                 </div>
             </div>
             

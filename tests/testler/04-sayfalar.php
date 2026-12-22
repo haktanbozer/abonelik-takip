@@ -7,7 +7,7 @@ abonelik($uye, ['title' => 'Poliçe', 'price' => '1200', 'ins_payment_type' => '
 abonelik($uye, ['title' => 'Emeklilik'], 'bes');
 abonelik($uye, ['title' => 'Bulut', 'price' => '20', 'currency' => 'USD', 'is_trial' => 1, 'trial_end_date' => gun(2)], 'digital');
 
-$ortak = ['index.php', 'abonelikler.php', 'abonelikler.php?q=Hat&status=active', 'fatura-takvimi.php', 'kredi-kartlari.php', 'secim.php', 'profil.php',
+$ortak = ['index.php', 'abonelikler.php', 'abonelikler.php?q=Hat&status=active', 'fatura-takvimi.php', 'kredi-kartlari.php', 'secim.php', 'profil.php', 'hesap-guvenligi.php',
     'odeme-gecmisi.php', 'odeme-gecmisi.php?ay=2024-01', 'raporlar.php', 'raporlar.php?donem=2024&birim=USD', 'raporlar.php?donem[]=x&birim[]=y',
     'bildirim-gecmisi.php', 'abonelik-ekle.php', "abonelik-detay.php?id={$id}", "abonelik-detay.php?id={$tel}", "abonelik-duzenle.php?id={$id}", "abonelik-duzenle.php?id={$tel}"];
 $yoneticiye = ['admin.php', "admin.php?edit_user={$uye->uyeId}", 'mekan-yonetimi.php', 'mekan-yonetimi.php?duzenle=1', 'kategoriler.php',

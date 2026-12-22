@@ -101,6 +101,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $newHash = password_hash($newPass, PASSWORD_DEFAULT);
                 $pdo->prepare("UPDATE users SET password = ?, password_changed_at = NOW() WHERE id = ?")->execute([$newHash, $userId]);
                 $_SESSION['login_time'] = time(); // Bu tarayıcının oturumunun düşmesini önle
+                oturumlariKapat($userId, null, $_SESSION['oturum_id'] ?? '');
                 $successMsg = 'Giriş şifreniz başarıyla değiştirildi. Güvenliğiniz için diğer oturumlar sonlandırıldı.';
                 sistemLogla("Kullanıcı Şifresini Değiştirdi: ID {$userId}", 'AUTH');
             }
@@ -307,6 +308,14 @@ require_once __DIR__ . '/header.php';
             </form>
         </div>
 
+        <a href="hesap-guvenligi.php" class="flex items-center justify-between gap-4 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-6 shadow-sm hover:border-blue-400 transition">
+            <span>
+                <span class="block text-base font-bold text-slate-900 dark:text-white">Giriş güvenliği</span>
+                <span class="block text-sm text-slate-600 dark:text-slate-400 mt-1">İki adımlı giriş, parmak izi veya Face ID, açık oturumlar</span>
+            </span>
+            <span class="text-blue-600 dark:text-blue-400 font-bold" aria-hidden="true">&rarr;</span>
+        </a>
+
         <!-- 1. Profil Bilgileri -->
         <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-6 shadow-sm space-y-4">
             <h2 class="text-xs font-bold uppercase tracking-wider text-blue-600 dark:text-blue-400">1. Profil Bilgileri</h2>
@@ -389,7 +398,7 @@ require_once __DIR__ . '/header.php';
                 </div>
 
                 <div>
-                    <label class="block text-xs font-bold text-slate-600 dark:text-slate-400 mb-1">Yeni Şifre (En az 6 karakter)</label>
+                    <label class="block text-xs font-bold text-slate-600 dark:text-slate-400 mb-1">Yeni Şifre (En az <?= SIFRE_MIN_UZUNLUK ?> karakter)</label>
                     <input type="password" name="new_password" required minlength="<?= SIFRE_MIN_UZUNLUK ?>"
                         class="w-full p-3 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-slate-900 dark:text-white text-xs focus:ring-2 focus:ring-blue-500 outline-none">
                 </div>
