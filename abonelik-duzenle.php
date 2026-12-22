@@ -419,14 +419,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 }
 
-$pageTitle = "Abonelik Düzenle - Abonelik Takip";
+$pageTitle = "Aboneliği düzenle - Abonelik Takip";
 require_once __DIR__ . '/header.php';
 ?>
 
 <div class="max-w-3xl mx-auto">
     <div class="flex items-center justify-between mb-6 pb-4 border-b border-slate-200 dark:border-slate-800">
         <div>
-            <h1 class="text-2xl font-bold text-slate-900 dark:text-white tracking-tight">Aboneliği Düzenle</h1>
+            <h1 class="text-2xl font-bold text-slate-900 dark:text-white tracking-tight">Aboneliği düzenle</h1>
             <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5"><?= htmlspecialchars($sub['title']) ?> kaydını güncelleyin.</p>
         </div>
         <a href="abonelik-detay.php?id=<?= $sub['id'] ?>" class="px-3.5 py-1.5 bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700 text-xs font-semibold rounded-xl transition shadow-sm">

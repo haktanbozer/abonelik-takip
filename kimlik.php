@@ -26,8 +26,8 @@ function base64urlCoz($metin) {
 
 // --- Deneme sayaçları ---
 
-/** Son 15 dakikadaki denemeyi bir artırır; sınıra ulaşınca kilitler. Eşzamanlı isteklerde de doğru sayar. */
-function denemeArtir($tablo, $anahtarKolonu, $anahtar, $sinir, $kilitSaniye) {
+/** $pencere saniye içindeki denemeyi bir artırır; sınıra ulaşınca kilitler. Eşzamanlı isteklerde de doğru sayar. */
+function denemeArtir($tablo, $anahtarKolonu, $anahtar, $sinir, $kilitSaniye, $pencere = 900) {
     global $pdo;
     $simdi = tarihSaat();
     // Atamalar soldan sağa işlenir: locked_until, attempts sütununun yeni değerini görür
@@ -37,7 +37,7 @@ function denemeArtir($tablo, $anahtarKolonu, $anahtar, $sinir, $kilitSaniye) {
             attempts = IF(locked_until > ? OR (locked_until IS NULL AND last_attempt > ?), attempts + 1, 1),
             locked_until = IF(locked_until > ?, locked_until, IF(attempts >= ?, ?, NULL)),
             last_attempt = ?
-    ")->execute([$anahtar, $simdi, $simdi, tarihSaat(time() - 900), $simdi, $sinir, tarihSaat(time() + $kilitSaniye), $simdi]);
+    ")->execute([$anahtar, $simdi, $simdi, tarihSaat(time() - $pencere), $simdi, $sinir, tarihSaat(time() + $kilitSaniye), $simdi]);
     $stmt = $pdo->prepare("SELECT attempts, locked_until FROM `{$tablo}` WHERE `{$anahtarKolonu}` = ?");
     $stmt->execute([$anahtar]);
     $kayit = $stmt->fetch();
@@ -254,8 +254,8 @@ function epostaAyarliMi() {
     return env('SMTP_HOST') && env('SMTP_USER') && env('SMTP_PASS');
 }
 
-/** Güvenlik e-postasını, sayfa kullanıcıya gönderildikten sonra yollar. */
-function guvenlikPostasi($userId, $baslik, $metin) {
+/** Güvenlik e-postasını, sayfa kullanıcıya gönderildikten sonra yollar. $adres verilmezse üyenin kayıtlı adresine gider. */
+function guvenlikPostasi($userId, $baslik, $metin, $adres = null) {
     if (!epostaAyarliMi()) {
         return;
     }
@@ -264,7 +264,7 @@ function guvenlikPostasi($userId, $baslik, $metin) {
         'Cihaz' => cihazAdi($_SERVER['HTTP_USER_AGENT'] ?? ''),
         'IP adresi' => $_SERVER['REMOTE_ADDR'] ?? '-'
     ];
-    register_shutdown_function(function () use ($userId, $baslik, $metin, $satirlar) {
+    register_shutdown_function(function () use ($userId, $baslik, $metin, $satirlar, $adres) {
         global $pdo;
         // Yanıtı ve oturum kilidini bırak; yavaş bir posta sunucusu girişi bekletmesin
         if (session_status() === PHP_SESSION_ACTIVE) {
@@ -290,7 +290,7 @@ function guvenlikPostasi($userId, $baslik, $metin) {
             foreach ($satirlar as $k => $v) {
                 $tablo .= "<tr><td style='padding:6px 12px 6px 0; color:#64748b;'>{$k}</td><td style='padding:6px 0; font-weight:bold;'>" . htmlspecialchars($v) . '</td></tr>';
             }
-            $adres = htmlspecialchars(rtrim(env('APP_URL', ''), '/') . '/hesap-guvenligi.php', ENT_QUOTES);
+            $baglanti = htmlspecialchars(rtrim(env('APP_URL', ''), '/') . '/hesap-guvenligi.php', ENT_QUOTES);
             $guvenlik = env('SMTP_SECURE', 'tls');
 
             $posta = new PHPMailer\PHPMailer\PHPMailer(true);
@@ -305,7 +305,7 @@ function guvenlikPostasi($userId, $baslik, $metin) {
             $posta->CharSet = 'UTF-8';
             $posta->isHTML(true);
             $posta->setFrom(env('MAIL_FROM_ADDRESS') ?: env('SMTP_FROM_EMAIL') ?: env('SMTP_USER'), env('MAIL_FROM_NAME') ?: env('SMTP_FROM_NAME', 'Abonelik Takip Asistanı'));
-            $posta->addAddress($kisi['email'], $ad);
+            $posta->addAddress($adres ?: $kisi['email'], $ad);
             $posta->Subject = $baslik;
             $posta->Body = "<!DOCTYPE html><html><body style='font-family:Segoe UI,Roboto,sans-serif; background:#f1f5f9; padding:20px; color:#1e293b; margin:0;'>
                 <div style='max-width:560px; margin:0 auto; background:#ffffff; border-radius:16px; padding:24px; font-size:14px; line-height:1.5;'>
@@ -313,12 +313,25 @@ function guvenlikPostasi($userId, $baslik, $metin) {
                 <p>Merhaba <b>" . htmlspecialchars($ad) . "</b>,</p><p>" . htmlspecialchars($metin) . "</p>
                 <table style='font-size:14px;'>{$tablo}</table>
                 <p><b>Bu siz değilseniz</b> şifrenizi hemen değiştirin ve açık oturumları kapatın.</p>
-                <p><a href='{$adres}' style='color:#0284c7; font-weight:bold;'>Giriş güvenliğini aç</a></p></div></body></html>";
+                <p><a href='{$baglanti}' style='color:#0284c7; font-weight:bold;'>Giriş güvenliğini aç</a></p></div></body></html>";
             $posta->send();
         } catch (Throwable $e) {
             sistemLogla("Güvenlik e-postası gönderilemedi: " . $e->getMessage(), 'WARNING');
         }
     });
+}
+
+/** E-posta değişikliğini hem eski hem yeni adrese bildirir. */
+function epostaDegisikliginiBildir($userId, $eski, $yeni, $yapan = '') {
+    if (strcasecmp((string)$eski, (string)$yeni) === 0) {
+        return;
+    }
+    $gizli = preg_replace('/(?<=^.).*(?=@)/u', '***', $yeni);
+    $yapan = ($yapan !== '' ? "{$yapan} tarafından hesabınızın" : 'Hesabınızın');
+    if ($eski) {
+        guvenlikPostasi($userId, 'E-posta adresiniz değiştirildi', $yapan . " e-posta adresi {$gizli} olarak değiştirildi. Bundan sonraki e-postalar yeni adrese gidecek.", $eski);
+    }
+    guvenlikPostasi($userId, 'E-posta adresiniz değiştirildi', 'Bu adres artık Abonelik Takip hesabınızda kayıtlı.', $yeni);
 }
 
 // --- İki adımlı giriş (TOTP, RFC 6238) ---

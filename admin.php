@@ -1,5 +1,5 @@
 <?php
-$pageTitle = "Kullanıcı Yönetimi - Abonelik Takip";
+$pageTitle = "Kullanıcılar - Abonelik Takip";
 require_once __DIR__ . '/db.php';
 girisKontrol();
 
@@ -102,6 +102,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $mesaj = "Master PIN 4 ile 8 hane arasında olmalıdır.";
             $mesajTuru = 'error';
         } else {
+            $stmt = $pdo->prepare("SELECT email FROM users WHERE id = ?");
+            $stmt->execute([$id]);
+            $eskiEposta = $stmt->fetchColumn();
             if (!empty($password) && !empty($masterPin)) {
                 $hashed = password_hash($password, PASSWORD_DEFAULT);
                 $pinHashed = password_hash($masterPin, PASSWORD_DEFAULT);
@@ -120,8 +123,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $stmt->execute([$username, $email, $role, $full_name, $status, $id]);
             }
 
+            epostaDegisikliginiBildir($id, $eskiEposta, $email, 'Yöneticiniz');
             if ($password !== '') {
                 oturumlariKapat($id);
+                guvenlikPostasi($id, 'Giriş şifreniz değiştirildi', 'Yöneticiniz hesabınızın giriş şifresini değiştirdi ve açık oturumlarınızı kapattı.');
+            }
+            if ($masterPin !== '') {
+                guvenlikPostasi($id, 'Master PIN değiştirildi', 'Yöneticiniz kayıtlı abonelik şifrelerinizi açan Master PIN kodunuzu değiştirdi.');
             }
 
             // Mekan yetkilerini senkronize et
@@ -252,7 +260,7 @@ require_once __DIR__ . '/header.php';
         <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-6">
             <div>
                 <h2 class="text-2xl font-bold text-slate-800 dark:text-white transition-colors flex items-center gap-2">
-                    👥 Kullanıcı Yönetimi
+                    👥 Kullanıcılar
                 </h2>
                 <p class="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-1">
                     Sistemdeki kullanıcıları, yetkilerini ve hesap durumlarını yönetin.
@@ -261,7 +269,7 @@ require_once __DIR__ . '/header.php';
             <div class="flex items-center gap-2">
                 <a href="mekan-yonetimi.php" class="bg-blue-600 hover:bg-blue-700 text-white px-3.5 py-2 rounded-xl text-xs font-bold transition flex items-center gap-1.5 shadow-md shadow-blue-600/20">
                     <span>📍</span>
-                    <span>Mekan & Yetki Yönetimi</span>
+                    <span>Mekanlar</span>
                 </a>
                 <?php if($duzenleUser): ?>
                     <a href="admin.php" class="bg-slate-500 hover:bg-slate-600 text-white px-3.5 py-2 rounded-xl text-xs font-bold transition">
@@ -364,7 +372,7 @@ require_once __DIR__ . '/header.php';
                         </div>
                     </form>
                     <?php if ($duzenleUser && $ekGiris && $duzenleUser['id'] != $_SESSION['user_id']): ?>
-                    <form method="POST" data-onay="Üyenin iki adımlı girişi ve passkey'leri silinecek, oturumları kapatılacak. Devam edilsin mi?" class="border-t border-slate-100 dark:border-slate-800 pt-4">
+                    <form method="POST" data-onay-dugme="Sıfırla" data-onay="Üyenin iki adımlı girişi ve passkey'leri silinecek, oturumları kapatılacak. Devam edilsin mi?" class="border-t border-slate-100 dark:border-slate-800 pt-4">
                         <?= csrfAlaniniEkle() ?>
                         <input type="hidden" name="giris_sifirla" value="<?= (int)$duzenleUser['id'] ?>">
                         <p class="text-sm text-slate-600 dark:text-slate-400 mb-3">Üye telefonunu veya kurtarma kodlarını kaybettiyse ek giriş yöntemlerini sıfırlayın. Şifresi değişmez.</p>

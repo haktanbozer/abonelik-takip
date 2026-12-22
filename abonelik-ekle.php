@@ -305,7 +305,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 }
 
-$pageTitle = "Yeni Abonelik Ekle - Abonelik Takip";
+$pageTitle = "Yeni abonelik - Abonelik Takip";
 require_once __DIR__ . '/header.php';
 ?>
 

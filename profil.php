@@ -54,18 +54,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         } elseif (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
             $errorMsg = 'Geçerli bir e-posta adresi girin.';
         } else {
-            // Şifre doğrulama (E-posta değişikliği için zorunlu güvenlik onayı)
-            $stmtP = $pdo->prepare("SELECT password FROM users WHERE id = ?");
-            $stmtP->execute([$userId]);
-            $userPassHash = $stmtP->fetchColumn();
-
-            if (!password_verify($currentPass, $userPassHash)) {
-                $errorMsg = 'Mevcut giriş şifreniz hatalı! Profil bilgileri güncellenemedi.';
+            // E-posta değişikliği için şifre zorunludur
+            $errorMsg = sifreOnayi($userId, $currentPass);
+            if ($errorMsg !== '') {
                 sistemLogla("Profil Güncelleme Hatalı Şifre Doğrulaması: User ID {$userId}", 'SECURITY');
             } else {
                 try {
                     $upd = $pdo->prepare("UPDATE users SET full_name = ?, email = ? WHERE id = ?");
                     $upd->execute([$fullName, $email, $userId]);
+                    epostaDegisikliginiBildir($userId, $user['email'], $email);
                     $user['full_name'] = $fullName;
                     $user['email'] = $email;
                     $successMsg = 'Profil bilgileriniz başarıyla güncellendi.';
@@ -91,95 +88,37 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         } elseif (mb_strlen($newPass, 'UTF-8') < SIFRE_MIN_UZUNLUK) {
             $errorMsg = 'Yeni şifre en az ' . SIFRE_MIN_UZUNLUK . ' karakter olmalıdır.';
         } else {
-            $stmtP = $pdo->prepare("SELECT password FROM users WHERE id = ?");
-            $stmtP->execute([$userId]);
-            $currentHash = $stmtP->fetchColumn();
-
-            if (!password_verify($oldPass, $currentHash)) {
-                $errorMsg = 'Mevcut giriş şifreniz hatalı.';
-            } else {
+            $errorMsg = sifreOnayi($userId, $oldPass);
+            if ($errorMsg === '') {
                 $newHash = password_hash($newPass, PASSWORD_DEFAULT);
                 $pdo->prepare("UPDATE users SET password = ?, password_changed_at = NOW() WHERE id = ?")->execute([$newHash, $userId]);
                 $_SESSION['login_time'] = time(); // Bu tarayıcının oturumunun düşmesini önle
                 oturumlariKapat($userId, null, $_SESSION['oturum_id'] ?? '');
                 $successMsg = 'Giriş şifreniz başarıyla değiştirildi. Güvenliğiniz için diğer oturumlar sonlandırıldı.';
                 sistemLogla("Kullanıcı Şifresini Değiştirdi: ID {$userId}", 'AUTH');
+                guvenlikPostasi($userId, 'Giriş şifreniz değiştirildi', 'Hesabınızın giriş şifresi değiştirildi ve diğer cihazlardaki oturumlar kapatıldı.');
             }
         }
     }
 
-    // 3. Master PIN Değiştirme (Veritabanı Brute-Force Korumalı)
+    // 3. Master PIN Değiştirme
     if ($formType === 'pin') {
         $oldPin = trim($_POST['old_pin'] ?? '');
         $newPin = trim($_POST['new_pin'] ?? '');
 
-        // 1. PIN Brute-force kilit kontrolü (pin_attempts)
-        try {
-            $stmtPinAtt = $pdo->prepare("SELECT attempts, locked_until FROM pin_attempts WHERE user_id = ?");
-            $stmtPinAtt->execute([$userId]);
-            $pinAttempt = $stmtPinAtt->fetch();
-
-            if ($pinAttempt && !empty($pinAttempt['locked_until']) && strtotime($pinAttempt['locked_until']) > time()) {
-                $kalan = ceil((strtotime($pinAttempt['locked_until']) - time()) / 60);
-                $errorMsg = "Çok fazla hatalı PIN denemesi. PIN değiştirme işlemi {$kalan} dakika süreyle kilitlendi.";
+        if (strlen($newPin) < 4 || strlen($newPin) > 8) {
+            $errorMsg = 'Yeni Master PIN 4 ile 8 hane arasında olmalıdır.';
+        } else {
+            $sonuc = masterPinDogrula($userId, $oldPin);
+            if ($sonuc['cikis']) {
+                guvenliYonlendir('login.php?msg=pin');
             }
-        } catch (Exception $e) {
-            sistemLogla("PIN attempt sorgu hatası: " . $e->getMessage(), 'ERROR');
-            $pinAttempt = null;
-        }
-
-        if (empty($errorMsg)) {
-            if (strlen($newPin) < 4 || strlen($newPin) > 8) {
-                $errorMsg = 'Yeni Master PIN 4 ile 8 hane arasında olmalıdır.';
-            } else {
-                $stmtPin = $pdo->prepare("SELECT password, master_pin_hash FROM users WHERE id = ?");
-                $stmtPin->execute([$userId]);
-                $uRow = $stmtPin->fetch();
-                $pinHash = $uRow['master_pin_hash'] ?? null;
-                $accPass = $uRow['password'] ?? '';
-
-                $pinValid = false;
-                if (!empty($pinHash) && password_verify($oldPin, $pinHash)) {
-                    $pinValid = true;
-                } elseif (password_verify($oldPin, $accPass)) {
-                    $pinValid = true;
-                }
-
-                if (!$pinValid) {
-                    $curAttempts = ($pinAttempt && (empty($pinAttempt['locked_until']) || strtotime($pinAttempt['locked_until']) <= time())) ? (int)$pinAttempt['attempts'] : 0;
-                    $newAttempts = $curAttempts + 1;
-
-                    if ($newAttempts >= 5) {
-                        $lockedUntil = date('Y-m-d H:i:s', strtotime('+5 minutes'));
-                        $stmtLock = $pdo->prepare("
-                            INSERT INTO pin_attempts (user_id, attempts, last_attempt, locked_until)
-                            VALUES (?, ?, NOW(), ?)
-                            ON DUPLICATE KEY UPDATE attempts = ?, last_attempt = NOW(), locked_until = ?
-                        ");
-                        $stmtLock->execute([$userId, $newAttempts, $lockedUntil, $newAttempts, $lockedUntil]);
-                        sistemLogla("Master PIN Değiştirme Brute-Force Kilitlendi: User ID {$userId}", 'SECURITY');
-                        $errorMsg = '5 hatalı PIN denemesi! Güvenlik nedeniyle PIN işlemleri 5 dakika kilitlendi.';
-                    } else {
-                        $stmtUpsert = $pdo->prepare("
-                            INSERT INTO pin_attempts (user_id, attempts, last_attempt, locked_until)
-                            VALUES (?, 1, NOW(), NULL)
-                            ON DUPLICATE KEY UPDATE attempts = attempts + 1, last_attempt = NOW(), locked_until = NULL
-                        ");
-                        $stmtUpsert->execute([$userId]);
-                        $kalanHak = 5 - $newAttempts;
-                        $errorMsg = "Mevcut Master PIN kodunuz hatalı! (Kalan deneme hakkı: {$kalanHak})";
-                    }
-                } else {
-                    $newPinHash = password_hash($newPin, PASSWORD_DEFAULT);
-                    $pdo->prepare("UPDATE users SET master_pin_hash = ? WHERE id = ?")->execute([$newPinHash, $userId]);
-                    try {
-                        $pdo->prepare("DELETE FROM pin_attempts WHERE user_id = ?")->execute([$userId]);
-                    } catch (Exception $e) {}
-                    unset($_SESSION['pin_attempts']);
-                    unset($_SESSION['pin_lock_until']);
-                    $successMsg = 'Master PIN kodunuz başarıyla güncellendi.';
-                    sistemLogla("Master PIN Güncellendi: ID {$userId}", 'SECURITY');
-                }
+            $errorMsg = $sonuc['hata'];
+            if ($errorMsg === '') {
+                $pdo->prepare("UPDATE users SET master_pin_hash = ? WHERE id = ?")->execute([password_hash($newPin, PASSWORD_DEFAULT), $userId]);
+                $successMsg = 'Master PIN kodunuz güncellendi.';
+                sistemLogla("Master PIN Güncellendi: ID {$userId}", 'SECURITY');
+                guvenlikPostasi($userId, 'Master PIN değiştirildi', 'Kayıtlı abonelik şifrelerinizi açan Master PIN değiştirildi.');
             }
         }
     }
@@ -242,14 +181,14 @@ if (isset($_GET['msg'])) {
     }
 }
 
-$pageTitle = "Profil ve Güvenlik Ayarları - Abonelik Takip";
+$pageTitle = "Profil - Abonelik Takip";
 require_once __DIR__ . '/header.php';
 ?>
 
 <div class="max-w-4xl mx-auto space-y-6">
 
     <div class="pb-4 border-b border-slate-200 dark:border-slate-800">
-        <h1 class="text-2xl font-bold text-slate-900 dark:text-white tracking-tight">Hesap & Güvenlik Ayarları</h1>
+        <h1 class="text-2xl font-bold text-slate-900 dark:text-white tracking-tight">Profil</h1>
         <p class="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-1">Giriş şifrenizi, dijital şifre çözücü Master PIN kodunuzu ve kartlarınızı yönetin.</p>
     </div>
 
@@ -276,7 +215,7 @@ require_once __DIR__ . '/header.php';
                     </div>
                     <div>
                         <h2 class="text-xs font-bold uppercase tracking-wider text-emerald-600 dark:text-emerald-400">Aylık Harcama Bütçe Hedefi</h2>
-                        <p class="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">Aylık maksimum hedef abonelik bütçenizi belirleyin. Dashboard ana sayfasında kalan bütçeniz ve harcama yüzdeniz anlık hesaplanır.</p>
+                        <p class="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">Aylık maksimum hedef abonelik bütçenizi belirleyin. Özet sayfasında kalan bütçeniz ve harcama yüzdeniz anlık hesaplanır.</p>
                     </div>
                 </div>
                 <?php if ((float)($user['monthly_budget'] ?? 0) > 0): ?>
@@ -301,7 +240,7 @@ require_once __DIR__ . '/header.php';
                 </div>
 
                 <div>
-                    <button type="submit" class="w-full py-3 bg-emerald-600 hover:bg-emerald-700 active:bg-emerald-800 text-white rounded-xl font-bold text-xs transition shadow-md shadow-emerald-500/20">
+                    <button type="submit" class="w-full py-3 bg-blue-600 hover:bg-blue-700 text-white rounded-xl font-bold text-xs transition shadow-md shadow-blue-500/20">
                         Bütçe Limitini Kaydet
                     </button>
                 </div>
@@ -377,7 +316,7 @@ require_once __DIR__ . '/header.php';
                         class="w-full p-3 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-purple-700 dark:text-purple-300 text-xs font-mono focus:ring-2 focus:ring-purple-500 outline-none">
                 </div>
 
-                <button type="submit" class="w-full py-3 bg-purple-600 hover:bg-purple-700 text-white rounded-xl font-bold text-xs transition shadow-sm">
+                <button type="submit" class="w-full py-3 bg-blue-600 hover:bg-blue-700 text-white rounded-xl font-bold text-xs transition shadow-sm">
                     Master PIN Güncelle
                 </button>
             </form>
@@ -409,7 +348,7 @@ require_once __DIR__ . '/header.php';
                         class="w-full p-3 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-slate-900 dark:text-white text-xs focus:ring-2 focus:ring-blue-500 outline-none">
                 </div>
 
-                <button type="submit" class="w-full py-3 bg-slate-800 hover:bg-slate-900 dark:bg-slate-800 dark:hover:bg-slate-700 text-white rounded-xl font-bold text-xs transition shadow-sm">
+                <button type="submit" class="w-full py-3 bg-blue-600 hover:bg-blue-700 text-white rounded-xl font-bold text-xs transition shadow-sm">
                     Giriş Şifresini Değiştir
                 </button>
             </form>
@@ -518,7 +457,7 @@ require_once __DIR__ . '/header.php';
                         <span>Otomatik Ödeme Talimatı</span>
                     </label>
 
-                    <button type="submit" class="px-3.5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl font-bold text-xs transition shadow-sm ml-auto">
+                    <button type="submit" class="px-3.5 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl font-bold text-xs transition shadow-sm ml-auto">
                         + Ekle
                     </button>
                 </div>

@@ -1,5 +1,5 @@
 <?php
-$pageTitle = "Abonelik Detayı - Abonelik Takip";
+$pageTitle = "Abonelik ayrıntısı - Abonelik Takip";
 require_once __DIR__ . '/header.php';
 require_once __DIR__ . '/odeme.php';
 
@@ -211,7 +211,7 @@ $son1YilZam = abonelikSon1YilZamOrani($id, (float)$sub['price']);
             </a>
             <?php endif; ?>
             <a href="abonelikler.php" class="px-3.5 py-2 bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-400 border border-slate-200 dark:border-slate-700 text-xs font-semibold rounded-xl transition shadow-sm">
-                ← Listeye Dön
+                ← Abonelikler
             </a>
             <?php if ($canEdit): ?>
             <button type="button" <?= jsIslem('silOnay', [(int)$sub['id'], $sub['title']]) ?> data-silince-git class="px-3.5 py-2 bg-rose-50 dark:bg-rose-500/10 text-rose-700 dark:text-rose-400 border border-rose-200 dark:border-rose-500/20 text-xs font-semibold rounded-xl transition">Sil</button>
@@ -228,7 +228,7 @@ $son1YilZam = abonelikSon1YilZamOrani($id, (float)$sub['price']);
             </div>
         </div>
         <?php if ($canEdit): ?>
-        <button type="button" <?= jsIslem('normalAboneligeCevir', [(int)$sub['id'], $sub['title']]) ?> class="px-3.5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl font-bold transition shadow-sm whitespace-nowrap ml-auto sm:ml-0">
+        <button type="button" <?= jsIslem('normalAboneligeCevir', [(int)$sub['id'], $sub['title']]) ?> class="px-3.5 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl font-bold transition shadow-sm whitespace-nowrap ml-auto sm:ml-0">
             ✓ Normal Aboneliğe Çevir
         </button>
         <?php endif; ?>
@@ -421,14 +421,14 @@ $son1YilZam = abonelikSon1YilZamOrani($id, (float)$sub['price']);
                     <div class="flex items-center justify-between">
                         <span id="password_display" class="text-sm font-semibold text-purple-600 dark:text-purple-300 font-mono tracking-widest select-all">••••••••••••</span>
                         <div class="flex items-center gap-1.5">
-                            <button id="show_password_btn" type="button" 
+                            <button id="show_password_btn" type="button" <?= jsIslem('sifreyiAc', [(int)$sub['id']]) ?> 
                                 class="text-xs bg-purple-100 dark:bg-purple-600/20 hover:bg-purple-200 dark:hover:bg-purple-600/30 text-purple-700 dark:text-purple-300 px-2.5 py-1 rounded-lg transition font-semibold cursor-pointer">
                                 <span>👁️</span> <span>Şifreyi Göster</span>
                             </button>
                             <button id="hide_password_btn" type="button" <?= jsIslem('gizleSifre') ?> class="hidden text-xs bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 px-2.5 py-1 rounded-lg transition font-semibold cursor-pointer">
                                 <span>🙈</span> <span>Gizle</span>
                             </button>
-                            <button id="copy_password_btn" type="button" class="hidden text-xs text-slate-400 hover:text-slate-800 dark:hover:text-white p-1 rounded transition" title="Kopyala">
+                            <button id="copy_password_btn" type="button" data-kopyala data-kopya-mesaj="Şifre kopyalandı" aria-label="Şifreyi kopyala" class="hidden text-xs text-slate-400 hover:text-slate-800 dark:hover:text-white p-1 rounded transition" title="Kopyala">
                                 <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"></path></svg>
                             </button>
                         </div>
@@ -594,7 +594,7 @@ $son1YilZam = abonelikSon1YilZamOrani($id, (float)$sub['price']);
                 </span>
             </div>
             <?php if ($canEdit && !empty($sub['post_commitment_price']) && (float)$sub['post_commitment_price'] > (float)$sub['price']): ?>
-            <button type="button" <?= jsIslem('tarifeyeUyarla', [(int)$sub['id'], $sub['title'], paraFormat($sub['post_commitment_price'], $sub['currency'])]) ?> class="px-3.5 py-2 bg-rose-600 hover:bg-rose-700 text-white rounded-xl font-bold transition shadow-sm whitespace-nowrap ml-auto sm:ml-0">
+            <button type="button" <?= jsIslem('tarifeyeUyarla', [(int)$sub['id'], $sub['title'], paraFormat($sub['post_commitment_price'], $sub['currency'])]) ?> class="px-3.5 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl font-bold transition shadow-sm whitespace-nowrap ml-auto sm:ml-0">
                 ⚡ Güncel Tarifeye Uyarla
             </button>
             <?php endif; ?>
@@ -836,7 +836,7 @@ $son1YilZam = abonelikSon1YilZamOrani($id, (float)$sub['price']);
                 <p class="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">Spotify Aile, Netflix vb. masrafı bölüştüğünüz kişiler. Durumlar içinde bulunulan dönem içindir; "Ödendi" işaretlenince geçmişe yazılır ve yeni dönem için sıfırlanır.</p>
             </div>
             <?php if ($canEdit): ?>
-            <button type="button" <?= jsIslem('ortakEkleModal') ?> class="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold transition shadow-sm">
+            <button type="button" <?= jsIslem('ortakEkleModal', [(int)$sub['id'], array_map(function ($u) { return [(int)$u['id'], $u['full_name'] ?: $u['username']]; }, $ortakAdaylari)]) ?> class="px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold transition shadow-sm">
                 + Kişi Ekle
             </button>
             <?php endif; ?>
@@ -997,406 +997,6 @@ $son1YilZam = abonelikSon1YilZamOrani($id, (float)$sub['price']);
     <?php endif; ?>
 
 </div>
-
-<script nonce="<?= cspNonce() ?>">
-    let plainPasswordCache = '';
-    const currentSubId = <?= (int)$sub['id'] ?>;
-    let isSifreYukleniyor = false;
-
-    // Güvenli JSON ayrıştırıcı (Sunucu HTML/Hata metni döndürürse temiz hata mesajı üretir)
-    async function guvenliJsonOku(response) {
-        const text = await response.text();
-        try {
-            return JSON.parse(text);
-        } catch (e) {
-            console.error("AJAX Yanıtı (JSON Değil):", text);
-            // HTML etiketlerini ve fazla boşlukları temizle
-            const cleanText = text.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
-            throw new Error(cleanText || ('Sunucu geçerli bir JSON yanıtı döndürmedi (HTTP ' + response.status + ')'));
-        }
-    }
-
-    // Şifreyi Master PIN veya Giriş Şifresi ile Çözme
-    function sifreyiAc(subscriptionId) {
-        if (isSifreYukleniyor) return;
-        subscriptionId = subscriptionId || currentSubId;
-        if (plainPasswordCache) {
-            gosterSifre(plainPasswordCache);
-            return;
-        }
-
-        const showBtn = document.getElementById('show_password_btn');
-        const origContent = showBtn ? showBtn.innerHTML : '';
-        if (showBtn) {
-            showBtn.disabled = true;
-            showBtn.innerHTML = '<span>⏳</span> <span>Kontrol ediliyor...</span>';
-        }
-
-        const restoreBtn = () => {
-            isSifreYukleniyor = false;
-            if (showBtn) {
-                showBtn.disabled = false;
-                showBtn.innerHTML = origContent;
-            }
-        };
-
-        isSifreYukleniyor = true;
-
-        // Önce PIN sormadan dene (session'da kayıtlı olabilir) — POST ile gönder
-        fetch('ajax.php?action=sifre_getir', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-            body: `id=${subscriptionId}&csrf_token=<?= $_SESSION['csrf_token'] ?>`
-        })
-            .then(r => guvenliJsonOku(r))
-            .then(res => {
-                if (res.success) {
-                    restoreBtn();
-                    gosterSifre(res.password);
-                } else if (res.require_pin) {
-                    // PIN Sor
-                    const pinMsg = (res.has_pin === false)
-                        ? 'Master PIN tanımlanmamış. Hesap giriş şifrenizi girerek şifreyi çözebilirsiniz.'
-                        : 'Dijital hesap şifresini görüntülemek için güvenlik Master PIN kodunuz gereklidir.';
-
-                    Swal.fire({
-                        title: 'Güvenlik Doğrulaması',
-                        text: pinMsg,
-                        input: 'password',
-                        inputAttributes: {
-                            maxlength: '32',
-                            autocapitalize: 'off',
-                            autocorrect: 'off',
-                            placeholder: (res.has_pin === false) ? 'Giriş Şifreniz' : 'Master PIN'
-                        },
-                        showCancelButton: true,
-                        showDenyButton: !!(res.has_passkey && window.passkey && window.passkey.destekli),
-                        denyButtonText: 'Parmak izi / Face ID',
-                        denyButtonColor: '#1d4ed8',
-                        confirmButtonText: 'Şifreyi Çöz',
-                        cancelButtonText: 'İptal',
-                        background: document.documentElement.classList.contains('dark') ? '#0f172a' : '#ffffff',
-                        color: document.documentElement.classList.contains('dark') ? '#f8fafc' : '#0f172a'
-                    }).then((result) => {
-                        if (result.isDenied) {
-                            window.passkey.iste('kasa').then(() => {
-                                restoreBtn();
-                                sifreyiAc(subscriptionId); // kasa artık açık, PIN sorulmaz
-                            }).catch(err => {
-                                restoreBtn();
-                                Swal.fire({ titleText: 'Doğrulanamadı', text: window.passkey.hataMetni(err), icon: 'error' });
-                            });
-                        } else if (result.isConfirmed && result.value) {
-                            if (showBtn) {
-                                showBtn.disabled = true;
-                                showBtn.innerHTML = '<span>⏳</span> <span>Çözülüyor...</span>';
-                            }
-                            // PIN'i POST body ile gönder
-                            fetch('ajax.php?action=sifre_getir', {
-                                method: 'POST',
-                                headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-                                body: `id=${subscriptionId}&pin=${encodeURIComponent(result.value)}&csrf_token=<?= $_SESSION['csrf_token'] ?>`
-                            })
-                                .then(r2 => guvenliJsonOku(r2))
-                                .then(res2 => {
-                                    restoreBtn();
-                                    if (res2.success) {
-                                        gosterSifre(res2.password);
-                                        toastBildirim('Şifre başarıyla çözüldü');
-                                    } else {
-                                        Swal.fire({ titleText: 'Doğrulama Başarısız', text: res2.message || 'Kod geçersiz!', icon: 'error' });
-                                    }
-                                })
-                                .catch(err => {
-                                    restoreBtn();
-                                    Swal.fire({ titleText: 'Hata', text: 'Sunucu yanıt vermedi: ' + err.message, icon: 'error' });
-                                });
-                        } else {
-                            restoreBtn();
-                        }
-                    });
-                } else {
-                    restoreBtn();
-                    Swal.fire({ titleText: 'Hata', text: res.message || 'Şifre çözülemedi.', icon: 'error' });
-                }
-            })
-            .catch(err => {
-                restoreBtn();
-                Swal.fire({ titleText: 'Bağlantı Hatası', text: 'Sunucu ile iletişim kurulamadı: ' + err.message, icon: 'error' });
-            });
-    }
-
-    function gosterSifre(pass) {
-        plainPasswordCache = pass;
-        const passElem = document.getElementById('password_display');
-        if (passElem) {
-            passElem.textContent = pass;
-            passElem.classList.remove('tracking-widest');
-        }
-        const showBtn = document.getElementById('show_password_btn');
-        if (showBtn) showBtn.classList.add('hidden');
-
-        const hideBtn = document.getElementById('hide_password_btn');
-        if (hideBtn) hideBtn.classList.remove('hidden');
-        
-        const copyBtn = document.getElementById('copy_password_btn');
-        if (copyBtn) {
-            copyBtn.classList.remove('hidden');
-            copyBtn.onclick = function() {
-                navigator.clipboard.writeText(pass);
-                toastBildirim('Şifre kopyalandı');
-            };
-        }
-    }
-
-    function gizleSifre() {
-        const passElem = document.getElementById('password_display');
-        if (passElem) {
-            passElem.textContent = '••••••••••••';
-            passElem.classList.add('tracking-widest');
-        }
-        const showBtn = document.getElementById('show_password_btn');
-        if (showBtn) {
-            showBtn.classList.remove('hidden');
-            showBtn.disabled = false;
-        }
-        const hideBtn = document.getElementById('hide_password_btn');
-        if (hideBtn) hideBtn.classList.add('hidden');
-        const copyBtn = document.getElementById('copy_password_btn');
-        if (copyBtn) copyBtn.classList.add('hidden');
-    }
-
-    // Uygulama kilitlenince açılmış şifreyi de gizle
-    document.addEventListener('uygulama-kilitlendi', function() {
-        plainPasswordCache = '';
-        gizleSifre();
-    });
-
-    // Doğrudan event listener ekle (CSP / inline uyumluluğu garantisi)
-    document.addEventListener('DOMContentLoaded', function() {
-        const btn = document.getElementById('show_password_btn');
-        if (btn) {
-            btn.addEventListener('click', function(e) {
-                e.preventDefault();
-                sifreyiAc(currentSubId);
-            });
-        }
-    });
-
-    // Ortak Masraf Kişisi Ekleme Modalı
-    function ortakEkleModal() {
-        Swal.fire({
-            title: 'Ortak Masraf Payı Ekle',
-            html: `
-                <div class="space-y-3 text-left">
-                    <div>
-                        <label class="block text-xs font-bold text-slate-400 mb-1">Kişi Adı</label>
-                        <input id="swal_person_name" class="swal2-input !m-0 !w-full !text-sm" placeholder="Örn: Ahmet Yılmaz">
-                    </div>
-                    <div>
-                        <label class="block text-xs font-bold text-slate-400 mb-1">Sistem Üyesi (isteğe bağlı)</label>
-                        <select id="swal_share_user" class="w-full p-3 border border-slate-300 dark:border-slate-700 rounded-lg text-sm">
-                            <option value="">Üye değil / bağlama</option>
-                            <?php foreach ($ortakAdaylari as $oa): ?>
-                            <option value="<?= (int)$oa['id'] ?>"><?= jsSablonMetni($oa['full_name'] ?: $oa['username']) ?></option>
-                            <?php endforeach; ?>
-                        </select>
-                        <p class="text-[11px] text-slate-400 mt-1">Seçilen üye bu aboneliğin detaylarını ve ekli belgesini görebilir.</p>
-                    </div>
-                    <div>
-                        <label class="block text-xs font-bold text-slate-400 mb-1">Pay Tutarı (TL)</label>
-                        <input id="swal_share_amount" inputmode="decimal" class="swal2-input !m-0 !w-full !text-sm" placeholder="Örn: 50.00">
-                    </div>
-                </div>
-            `,
-            showCancelButton: true,
-            confirmButtonText: 'Kaydet',
-            cancelButtonText: 'İptal',
-            preConfirm: () => {
-                const name = document.getElementById('swal_person_name').value.trim();
-                const amount = document.getElementById('swal_share_amount').value.trim();
-                if (!name || !amount) {
-                    Swal.showValidationMessage('Lütfen kişi adı ve tutarı girin');
-                    return false;
-                }
-                return { name, amount, userId: document.getElementById('swal_share_user').value };
-            }
-        }).then(result => {
-            if (result.isConfirmed) {
-                fetch('ajax.php?action=ortak_ekle', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-                    body: `subscription_id=<?= $sub['id'] ?>&name=${encodeURIComponent(result.value.name)}&amount=${encodeURIComponent(result.value.amount)}&user_id=${encodeURIComponent(result.value.userId)}&csrf_token=<?= $_SESSION['csrf_token'] ?>`
-                })
-                .then(r => r.json())
-                .then(data => {
-                    if (data.success) {
-                        window.location.reload();
-                    } else {
-                        Swal.fire({ titleText: 'Hata', text: data.message || 'Eklenemedi', icon: 'error' });
-                    }
-                });
-            }
-        });
-    }
-
-    // Ödeme Durumu Değiştirme
-    function toggleSharePaid(shareId, newStatus) {
-        fetch('ajax.php?action=ortak_durum', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-            body: `share_id=${shareId}&status=${newStatus}&csrf_token=<?= $_SESSION['csrf_token'] ?>`
-        })
-        .then(r => r.json())
-        .then(data => {
-            if (data.success) {
-                window.location.reload();
-            }
-        });
-    }
-
-    // Ortak Silme
-    function silShare(shareId) {
-        fetch('ajax.php?action=ortak_sil', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-            body: `share_id=${shareId}&csrf_token=<?= $_SESSION['csrf_token'] ?>`
-        })
-        .then(r => r.json())
-        .then(data => {
-            if (data.success) {
-                window.location.reload();
-            }
-        });
-    }
-
-
-    // Deneme Sürümünü Normal Aboneliğe Çevir
-    function normalAboneligeCevir(id, baslik) {
-        Swal.fire({
-            title: 'Normal Aboneliğe Çevirilsin mi?',
-            text: `"${baslik}" aboneliğinin deneme sürümü statüsü kaldırılacak ve normal ücretli abonelik olarak takip edilecektir.`,
-            icon: 'question',
-            showCancelButton: true,
-            confirmButtonColor: '#10b981',
-            cancelButtonColor: '#64748b',
-            confirmButtonText: 'Evet, Çevir',
-            cancelButtonText: 'Vazgeç',
-            background: document.documentElement.classList.contains('dark') ? '#0f172a' : '#ffffff',
-            color: document.documentElement.classList.contains('dark') ? '#f8fafc' : '#0f172a'
-        }).then((result) => {
-            if (result.isConfirmed) {
-                const formData = new FormData();
-                formData.append('action', 'trial_to_normal');
-                formData.append('subscription_id', id);
-                formData.append('csrf_token', '<?= $_SESSION['csrf_token'] ?>');
-
-                fetch('ajax.php', { method: 'POST', body: formData })
-                    .then(r => r.json())
-                    .then(data => {
-                        if (data.success) {
-                            Swal.fire({
-                                icon: 'success',
-                                title: 'Başarılı!',
-                                text: data.message,
-                                showConfirmButton: false,
-                                timer: 1500,
-                                background: document.documentElement.classList.contains('dark') ? '#0f172a' : '#ffffff',
-                                color: document.documentElement.classList.contains('dark') ? '#f8fafc' : '#0f172a'
-                            }).then(() => window.location.reload());
-                        } else {
-                            Swal.fire({ titleText: 'Hata', text: data.message || 'İşlem gerçekleştirilemedi.', icon: 'error' });
-                        }
-                    })
-                    .catch(() => Swal.fire({ titleText: 'Hata', text: 'Sunucu ile bağlantı kurulamadı.', icon: 'error' }));
-            }
-        });
-    }
-
-    // Taahhüt Sonrası Zamlı Fiyata Güncelle (Tarifeye Uyarla)
-    function tarifeyeUyarla(id, baslik, priceFormatted) {
-        Swal.fire({
-            title: 'Tarife Fiyatı Güncellensin mi?',
-            text: `"${baslik}" için taahhüt süresi dolduğundan güncel tarife tutarı olan ${priceFormatted} yeni abonelik fiyatı olarak kaydedilecek.`,
-            icon: 'warning',
-            showCancelButton: true,
-            confirmButtonColor: '#e11d48',
-            cancelButtonColor: '#64748b',
-            confirmButtonText: 'Evet, Fiyatı Güncelle',
-            cancelButtonText: 'Vazgeç',
-            background: document.documentElement.classList.contains('dark') ? '#0f172a' : '#ffffff',
-            color: document.documentElement.classList.contains('dark') ? '#f8fafc' : '#0f172a'
-        }).then((result) => {
-            if (result.isConfirmed) {
-                const formData = new FormData();
-                formData.append('action', 'apply_post_commitment_price');
-                formData.append('subscription_id', id);
-                formData.append('csrf_token', '<?= $_SESSION['csrf_token'] ?>');
-
-                fetch('ajax.php', { method: 'POST', body: formData })
-                    .then(r => r.json())
-                    .then(data => {
-                        if (data.success) {
-                            Swal.fire({
-                                icon: 'success',
-                                title: 'Güncellendi!',
-                                text: data.message,
-                                showConfirmButton: false,
-                                timer: 1500,
-                                background: document.documentElement.classList.contains('dark') ? '#0f172a' : '#ffffff',
-                                color: document.documentElement.classList.contains('dark') ? '#f8fafc' : '#0f172a'
-                            }).then(() => window.location.reload());
-                        } else {
-                            Swal.fire({ titleText: 'Hata', text: data.message || 'İşlem gerçekleştirilemedi.', icon: 'error' });
-                        }
-                    })
-                    .catch(() => Swal.fire({ titleText: 'Hata', text: 'Sunucu ile bağlantı kurulamadı.', icon: 'error' }));
-            }
-        });
-    }
-
-    function abonelikIptalEt(subId, baslik) {
-        Swal.fire({
-            title: 'Aboneliği İptal Et',
-            text: `"${baslik}" aboneliğini iptal edildi olarak işaretlemek istiyor musunuz?`,
-            icon: 'warning',
-            showCancelButton: true,
-            confirmButtonColor: '#ef4444',
-            cancelButtonColor: '#64748b',
-            confirmButtonText: 'Evet, İptal Et',
-            cancelButtonText: 'Vazgeç',
-            background: document.documentElement.classList.contains('dark') ? '#0f172a' : '#ffffff',
-            color: document.documentElement.classList.contains('dark') ? '#f8fafc' : '#0f172a'
-        }).then((result) => {
-            if (result.isConfirmed) {
-                const formData = new FormData();
-                formData.append('action', 'durum_degistir');
-                formData.append('subscription_id', subId);
-                formData.append('status', 'canceled');
-                formData.append('csrf_token', '<?= $_SESSION['csrf_token'] ?>');
-
-                fetch('ajax.php', { method: 'POST', body: formData })
-                    .then(r => r.json())
-                    .then(data => {
-                        if (data.success) {
-                            Swal.fire({
-                                icon: 'success',
-                                title: 'Başarılı',
-                                text: data.message || 'Abonelik iptal edildi.',
-                                showConfirmButton: false,
-                                timer: 1500,
-                                background: document.documentElement.classList.contains('dark') ? '#0f172a' : '#ffffff',
-                                color: document.documentElement.classList.contains('dark') ? '#f8fafc' : '#0f172a'
-                            }).then(() => window.location.reload());
-                        } else {
-                            Swal.fire({ titleText: 'Hata', text: data.message || 'İşlem gerçekleştirilemedi.', icon: 'error' });
-                        }
-                    })
-                    .catch(() => Swal.fire({ titleText: 'Hata', text: 'Sunucuya bağlanılamadı.', icon: 'error' }));
-            }
-        });
-    }
-</script>
 
 <script src="assets/kimlik.js?v=<?= filemtime(__DIR__ . '/assets/kimlik.js') ?>"></script>
 <?php require_once __DIR__ . '/footer.php'; ?>

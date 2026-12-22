@@ -1,5 +1,5 @@
 <?php
-$pageTitle = "Harcama Raporları - Abonelik Takip";
+$pageTitle = "Raporlar - Abonelik Takip";
 require_once __DIR__ . '/db.php';
 girisKontrol();
 require_once __DIR__ . '/odeme.php';
@@ -189,7 +189,7 @@ require_once __DIR__ . '/header.php';
     <?php require __DIR__ . '/components/odeme-sekmeleri.php'; ?>
 
     <div>
-        <h1 class="text-2xl font-bold text-slate-900 dark:text-white tracking-tight">Harcama Raporları</h1>
+        <h1 class="text-2xl font-bold text-slate-900 dark:text-white tracking-tight">Raporlar</h1>
         <p class="text-xs sm:text-sm text-slate-600 dark:text-slate-400 mt-1">Kaydedilen ödemelerden hesaplanır.</p>
     </div>
 

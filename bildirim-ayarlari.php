@@ -1,5 +1,5 @@
 <?php
-// bildirim-ayarlari.php - Abonelik ve Fatura Takip Bildirim Eşikleri
+$pageTitle = 'Bildirim ayarları - Abonelik Takip';
 require_once __DIR__ . '/db.php';
 girisKontrol();
 
@@ -230,14 +230,14 @@ require_once __DIR__ . '/header.php';
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
             <div>
                 <h2 class="text-2xl font-bold text-slate-800 dark:text-white transition-colors flex items-center gap-2">
-                    🔔 Bildirim &amp; Eşik Ayarları
+                    🔔 Bildirim ayarları
                 </h2>
                 <p class="text-sm text-slate-500 dark:text-slate-400 mt-0.5">
                     Otomatik e-posta bildirimlerinin tetikleneceği taahhüt, deneme süresi ve ödeme eşikleri.
                 </p>
             </div>
             <a href="bildirim-gecmisi.php" class="bg-blue-50 dark:bg-blue-900/30 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800 px-3.5 py-2 rounded-xl text-xs font-bold hover:bg-blue-100 dark:hover:bg-blue-800/40 transition flex items-center gap-1.5 self-start sm:self-auto shadow-sm">
-                <span>📨 Bildirim Logları</span>
+                <span>📨 Bildirim geçmişi</span>
                 <span>&rarr;</span>
             </a>
         </div>
@@ -390,7 +390,7 @@ require_once __DIR__ . '/header.php';
                         </label>
                     </div>
 
-                    <button type="submit" name="genel_tercihleri_kaydet" value="1" class="w-full bg-slate-800 hover:bg-slate-900 dark:bg-slate-700 dark:hover:bg-slate-600 text-white py-2.5 rounded-lg font-bold text-xs transition shadow-sm">
+                    <button type="submit" name="genel_tercihleri_kaydet" value="1" class="w-full bg-blue-600 hover:bg-blue-700 text-white py-2.5 rounded-lg font-bold text-xs transition shadow-sm">
                         Tercihleri Kaydet
                     </button>
                 </form>

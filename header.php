@@ -45,16 +45,8 @@ try {
     <!-- Tailwind CSS (Derlenmiş Üretim Dosyası veya CDN Yedeklemesi) -->
     <link rel="stylesheet" href="dist/style.css?v=<?= filemtime(__DIR__ . '/dist/style.css') ?>">
 
+    <script src="assets/tema.js?v=<?= filemtime(__DIR__ . '/assets/tema.js') ?>"></script>
     <script nonce="<?= cspNonce() ?>">
-        // Sayfa yuklenmeden once beyaz/karanlik tema sinifini derhal uygula (FOUC onleyici)
-        if (localStorage.getItem('color-theme') === 'dark') {
-            document.documentElement.classList.add('dark');
-            document.documentElement.classList.remove('light');
-        } else {
-            document.documentElement.classList.remove('dark');
-            document.documentElement.classList.add('light');
-        }
-
         // PWA Service Worker Kaydı
         if ('serviceWorker' in navigator) {
             window.addEventListener('load', function() {
@@ -113,7 +105,7 @@ try {
                         } catch (Exception $e) {}
                     }
                 ?>
-                <a href="secim.php" class="flex items-center gap-1.5 px-3 min-h-11 xl:min-h-0 xl:py-1.5 min-w-0 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800/80 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700/60 rounded-xl text-xs font-semibold transition xl:ml-2 shadow-sm group" title="Alan / Portföy Değiştir">
+                <a href="secim.php" class="flex items-center gap-1.5 px-3 min-h-11 xl:min-h-0 xl:py-1.5 min-w-0 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800/80 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700/60 rounded-xl text-xs font-semibold transition xl:ml-2 shadow-sm group" title="Mekan değiştir">
                     <span class="text-xs sm:text-sm"><?= htmlspecialchars($aktifKonumIcon) ?></span>
                     <span class="min-w-0 max-w-[160px] truncate text-sm xl:text-xs"><?= htmlspecialchars($aktifKonumAd) ?></span>
                     <svg class="w-3 h-3 text-slate-400 group-hover:text-slate-600 dark:group-hover:text-white transition flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"></path></svg>
@@ -227,14 +219,14 @@ try {
                     </div>
 
                     <!-- Tema Degistirici (Gunes / Ay Ikonu) -->
-                    <button id="theme-toggle" type="button" class="hidden xl:block p-2 rounded-xl text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 transition" title="Aydınlık / Karanlık Temayı Değiştir">
-                        <svg id="theme-toggle-light-icon" class="hidden w-5 h-5 text-amber-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><circle cx="12" cy="12" r="5"></circle><line x1="12" y1="1" x2="12" y2="3"></line><line x1="12" y1="21" x2="12" y2="23"></line><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line><line x1="1" y1="12" x2="3" y2="12"></line><line x1="21" y1="12" x2="23" y2="12"></line><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line></svg>
-                        <svg id="theme-toggle-dark-icon" class="hidden w-5 h-5 text-slate-700 dark:text-slate-300" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path></svg>
+                    <button type="button" data-tema class="hidden xl:block p-2 rounded-xl text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 transition" title="Açık / koyu tema" aria-label="Açık / koyu tema">
+                        <svg aria-hidden="true" class="hidden dark:block w-5 h-5 text-amber-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><circle cx="12" cy="12" r="5"></circle><line x1="12" y1="1" x2="12" y2="3"></line><line x1="12" y1="21" x2="12" y2="23"></line><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line><line x1="1" y1="12" x2="3" y2="12"></line><line x1="21" y1="12" x2="23" y2="12"></line><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line></svg>
+                        <svg aria-hidden="true" class="dark:hidden w-5 h-5 text-slate-700 dark:text-slate-300" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path></svg>
                     </button>
 
                     <!-- Masaustu Kullanici Menusu -->
                     <div class="hidden xl:flex items-center gap-1.5 border-l border-slate-200 dark:border-slate-800 pl-2">
-                        <a href="profil.php" class="flex items-center gap-2 p-1.5 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 transition group" title="Profil Ayarları">
+                        <a href="profil.php" class="flex items-center gap-2 p-1.5 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 transition group" title="Profil">
                             <div class="w-7 h-7 bg-blue-500/20 text-blue-600 dark:text-blue-400 rounded-lg flex items-center justify-center font-bold text-xs uppercase">
                                 <?= mb_substr($currentUser['username'] ?? 'U', 0, 1) ?>
                             </div>
@@ -251,7 +243,7 @@ try {
                     <?php endif; ?>
 
                     <!-- Guvenli Cikis -->
-                    <a href="cikis.php?csrf_token=<?= htmlspecialchars($_SESSION['csrf_token'] ?? '', ENT_QUOTES) ?>" class="hidden xl:block p-2 text-rose-500 hover:text-rose-700 dark:text-rose-400 dark:hover:text-white hover:bg-rose-50 dark:hover:bg-rose-600/20 rounded-xl transition" title="Güvenli Çıkış" aria-label="Çıkış yap">
+                    <a href="cikis.php?csrf_token=<?= htmlspecialchars($_SESSION['csrf_token'] ?? '', ENT_QUOTES) ?>" class="hidden xl:block p-2 text-rose-500 hover:text-rose-700 dark:text-rose-400 dark:hover:text-white hover:bg-rose-50 dark:hover:bg-rose-600/20 rounded-xl transition" title="Çıkış yap" aria-label="Çıkış yap">
                         <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1"></path></svg>
                     </a>
                 </div>

@@ -1,5 +1,5 @@
 <?php
-$pageTitle = "Genel Bakış - Abonelik ve Fatura Takip";
+$pageTitle = "Özet - Abonelik Takip";
 require_once __DIR__ . '/header.php';
 
 $userId = $_SESSION['user_id'];
@@ -260,7 +260,7 @@ try {
     }
 
 } catch (Exception $e) {
-    sistemLogla("Dashboard veri çekme hatası: " . $e->getMessage(), 'ERROR');
+    sistemLogla("Özet sayfası veri çekme hatası: " . $e->getMessage(), 'ERROR');
     $totalActive = 0;
     $monthlyTotalsByCurrency = [];
     $netMonthlyTotalsByCurrency = [];
@@ -338,7 +338,7 @@ if ($budgetPercent > 100) {
 <!-- Üst Bilgi Başlığı -->
 <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-6">
     <div>
-        <h1 class="text-2xl font-bold text-slate-900 dark:text-white tracking-tight">Finansal Genel Bakış</h1>
+        <h1 class="text-2xl font-bold text-slate-900 dark:text-white tracking-tight">Özet</h1>
         <p class="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-1">Sabit giderleriniz, taahhüt alarmlarınız ve yaklaşan ödemeleriniz.</p>
     </div>
     <div class="flex items-center gap-2">
@@ -740,7 +740,7 @@ if ($budgetPercent > 100) {
                     </div>
                 </div>
             </div>
-            <a href="abonelik-detay.php?id=<?= $ins['id'] ?>" class="px-3 py-1.5 bg-rose-600 hover:bg-rose-700 text-white rounded-xl text-xs font-bold transition whitespace-nowrap">
+            <a href="abonelik-detay.php?id=<?= $ins['id'] ?>" class="px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold transition whitespace-nowrap">
                 Poliçeyi Gör
             </a>
         </div>
@@ -767,7 +767,7 @@ if ($budgetPercent > 100) {
                     </div>
                 </div>
                 <div class="flex items-center gap-2 ml-auto sm:ml-0">
-                    <button type="button" <?= jsIslem('normalAboneligeCevir', [(int)$trial['id'], $trial['title']]) ?> class="px-3.5 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold transition whitespace-nowrap shadow-sm">
+                    <button type="button" <?= jsIslem('normalAboneligeCevir', [(int)$trial['id'], $trial['title']]) ?> class="px-3.5 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold transition whitespace-nowrap shadow-sm">
                         ✓ Normal Aboneliğe Çevir
                     </button>
                     <a href="abonelik-detay.php?id=<?= $trial['id'] ?>" class="px-3 py-1.5 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 rounded-xl text-xs font-semibold transition whitespace-nowrap">
@@ -791,7 +791,7 @@ if ($budgetPercent > 100) {
                         </div>
                     </div>
                 </div>
-                <a href="abonelik-detay.php?id=<?= $trial['id'] ?>" class="px-3 py-1.5 bg-purple-600 hover:bg-purple-700 text-white rounded-xl text-xs font-bold transition whitespace-nowrap">
+                <a href="abonelik-detay.php?id=<?= $trial['id'] ?>" class="px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold transition whitespace-nowrap">
                     İncele
                 </a>
             </div>
@@ -823,7 +823,7 @@ if ($budgetPercent > 100) {
                 </div>
                 <div class="flex items-center gap-2 ml-auto sm:ml-0">
                     <?php if (!empty($comm['post_commitment_price']) && (float)$comm['post_commitment_price'] > (float)$comm['price']): ?>
-                        <button type="button" <?= jsIslem('tarifeyeUyarla', [(int)$comm['id'], $comm['title'], paraFormat($comm['post_commitment_price'], $comm['currency'])]) ?> class="px-3.5 py-1.5 bg-rose-600 hover:bg-rose-700 text-white rounded-xl text-xs font-bold transition whitespace-nowrap shadow-sm">
+                        <button type="button" <?= jsIslem('tarifeyeUyarla', [(int)$comm['id'], $comm['title'], paraFormat($comm['post_commitment_price'], $comm['currency'])]) ?> class="px-3.5 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold transition whitespace-nowrap shadow-sm">
                             ⚡ Güncel Tarifeye Uyarla
                         </button>
                     <?php endif; ?>
@@ -851,7 +851,7 @@ if ($budgetPercent > 100) {
                         </div>
                     </div>
                 </div>
-                <a href="abonelik-detay.php?id=<?= $comm['id'] ?>" class="px-3 py-1.5 bg-amber-600 hover:bg-amber-700 text-white rounded-xl text-xs font-bold transition whitespace-nowrap">
+                <a href="abonelik-detay.php?id=<?= $comm['id'] ?>" class="px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold transition whitespace-nowrap">
                     Detaylar
                 </a>
             </div>
@@ -973,227 +973,5 @@ if ($budgetPercent > 100) {
     </div>
 
 </div>
-
-<!-- Deneme ve Taahhüt Güncelleme Scriptleri -->
-<script nonce="<?= cspNonce() ?>">
-function normalAboneligeCevir(subId, title) {
-    if (typeof Swal !== 'undefined') {
-        Swal.fire({
-            title: 'Normal Aboneliğe Çevirilsin mi?',
-            text: `"${title}" aboneliğinin deneme sürümü statüsü kaldırılacak ve normal ücretli abonelik olarak takip edilecektir.`,
-            icon: 'question',
-            showCancelButton: true,
-            confirmButtonText: 'Evet, Çevir',
-            cancelButtonText: 'Vazgeç',
-            confirmButtonColor: '#10b981',
-            cancelButtonColor: '#64748b'
-        }).then((result) => {
-            if (result.isConfirmed) {
-                postNormalAbonelik(subId);
-            }
-        });
-    } else {
-        if (confirm(`"${title}" aboneliği normal aboneliğe çevrilsin mi?`)) {
-            postNormalAbonelik(subId);
-        }
-    }
-}
-
-function postNormalAbonelik(subId) {
-    const formData = new FormData();
-    formData.append('action', 'trial_to_normal');
-    formData.append('subscription_id', subId);
-    formData.append('csrf_token', '<?= $_SESSION['csrf_token'] ?? '' ?>');
-
-    fetch('ajax.php', { method: 'POST', body: formData })
-        .then(r => r.json())
-        .then(res => {
-            if (res.success) {
-                if (typeof Swal !== 'undefined') {
-                    Swal.fire({ titleText: 'Başarılı!', text: res.message, icon: 'success' }).then(() => location.reload());
-                } else {
-                    alert(res.message);
-                    location.reload();
-                }
-            } else {
-                alert(res.message);
-            }
-        })
-        .catch(() => alert('Sunucu bağlantı hatası.'));
-}
-
-function tarifeyeUyarla(subId, title, priceFormatted) {
-    if (typeof Swal !== 'undefined') {
-        Swal.fire({
-            title: 'Tarife Fiyatı Güncellensin mi?',
-            text: `"${title}" için taahhüt süresi dolduğundan güncel tarife tutarı olan ${priceFormatted} yeni abonelik fiyatı olarak kaydedilecek.`,
-            icon: 'warning',
-            showCancelButton: true,
-            confirmButtonText: 'Evet, Fiyatı Güncelle',
-            cancelButtonText: 'Vazgeç',
-            confirmButtonColor: '#e11d48',
-            cancelButtonColor: '#64748b'
-        }).then((result) => {
-            if (result.isConfirmed) {
-                postTarifeyeUyarla(subId);
-            }
-        });
-    } else {
-        if (confirm(`"${title}" için tarife fiyatı ${priceFormatted} olarak güncellensin mi?`)) {
-            postTarifeyeUyarla(subId);
-        }
-    }
-}
-
-function postTarifeyeUyarla(subId) {
-    const formData = new FormData();
-    formData.append('action', 'apply_post_commitment_price');
-    formData.append('subscription_id', subId);
-    formData.append('csrf_token', '<?= $_SESSION['csrf_token'] ?? '' ?>');
-
-    fetch('ajax.php', { method: 'POST', body: formData })
-        .then(r => r.json())
-        .then(res => {
-            if (res.success) {
-                if (typeof Swal !== 'undefined') {
-                    Swal.fire({ titleText: 'Güncellendi!', text: res.message, icon: 'success' }).then(() => location.reload());
-                } else {
-                    alert(res.message);
-                    location.reload();
-                }
-            } else {
-                alert(res.message);
-            }
-        })
-        .catch(() => alert('Sunucu bağlantı hatası.'));
-}
-
-function abonelikIptalEt(subId, baslik) {
-    if (typeof Swal !== 'undefined') {
-        Swal.fire({
-            title: 'Aboneliği İptal Et',
-            text: `"${baslik}" aboneliğini iptal edildi olarak işaretlemek istiyor musunuz?`,
-            icon: 'warning',
-            showCancelButton: true,
-            confirmButtonColor: '#ef4444',
-            cancelButtonColor: '#64748b',
-            confirmButtonText: 'Evet, İptal Et',
-            cancelButtonText: 'Vazgeç'
-        }).then((result) => {
-            if (result.isConfirmed) {
-                const formData = new FormData();
-                formData.append('action', 'durum_degistir');
-                formData.append('subscription_id', subId);
-                formData.append('status', 'canceled');
-                formData.append('csrf_token', '<?= $_SESSION['csrf_token'] ?? '' ?>');
-
-                fetch('ajax.php', { method: 'POST', body: formData })
-                    .then(r => r.json())
-                    .then(data => {
-                        if (data.success) {
-                            Swal.fire({
-                                icon: 'success',
-                                title: 'Başarılı',
-                                text: data.message || 'Abonelik iptal edildi.',
-                                showConfirmButton: false,
-                                timer: 1500
-                            }).then(() => location.reload());
-                        } else {
-                            Swal.fire({ titleText: 'Hata', text: data.message || 'İşlem gerçekleştirilemedi.', icon: 'error' });
-                        }
-                    })
-                    .catch(() => Swal.fire({ titleText: 'Hata', text: 'Sunucuya bağlanılamadı.', icon: 'error' }));
-            }
-        });
-    } else {
-        if (confirm(`"${baslik}" aboneliğini iptal edildi olarak işaretlemek istiyor musunuz?`)) {
-            const formData = new FormData();
-            formData.append('action', 'durum_degistir');
-            formData.append('subscription_id', subId);
-            formData.append('status', 'canceled');
-            formData.append('csrf_token', '<?= $_SESSION['csrf_token'] ?? '' ?>');
-
-            fetch('ajax.php', { method: 'POST', body: formData })
-                .then(r => r.json())
-                .then(data => {
-                    alert(data.message || (data.success ? 'İptal edildi' : 'Hata'));
-                    if (data.success) location.reload();
-                })
-                .catch(() => alert('Sunucu bağlantı hatası.'));
-        }
-    }
-}
-
-function toggleBudgetEdit() {
-    const box = document.getElementById('budget-edit-box');
-    if (box) {
-        box.classList.toggle('hidden');
-        if (!box.classList.contains('hidden')) {
-            const inp = document.getElementById('input_monthly_budget');
-            if (inp) {
-                inp.focus();
-                inp.select();
-            }
-        }
-    }
-}
-
-function saveBudgetAjax(e) {
-    e.preventDefault();
-    const form = e.target;
-    const btn = form.querySelector('button[type="submit"]');
-    const oldText = btn ? btn.innerHTML : '';
-    if (btn) {
-        btn.disabled = true;
-        btn.innerHTML = 'Kaydediliyor...';
-    }
-
-    const formData = new FormData(form);
-    formData.append('action', 'butce_guncelle');
-
-    fetch('ajax.php', {
-        method: 'POST',
-        body: formData
-    })
-    .then(r => r.json())
-    .then(res => {
-        if (res.success) {
-            if (typeof Swal !== 'undefined') {
-                Swal.fire({
-                    icon: 'success',
-                    title: 'Bütçe Kaydedildi',
-                    text: res.message || 'Aylık bütçe hedefiniz güncellendi.',
-                    showConfirmButton: false,
-                    timer: 1200
-                }).then(() => location.reload());
-            } else {
-                alert(res.message || 'Bütçe hedefiniz güncellendi.');
-                location.reload();
-            }
-        } else {
-            if (typeof Swal !== 'undefined') {
-                Swal.fire({ titleText: 'Hata', text: res.message || 'Bütçe kaydedilemedi.', icon: 'error' });
-            } else {
-                alert(res.message || 'Bütçe kaydedilemedi.');
-            }
-            if (btn) {
-                btn.disabled = false;
-                btn.innerHTML = oldText;
-            }
-        }
-    })
-    .catch(err => {
-        if (typeof Swal !== 'undefined') {
-            Swal.fire({ titleText: 'Hata', text: 'Sunucu bağlantı hatası oluştu.', icon: 'error' });
-        } else {
-            alert('Sunucu bağlantı hatası oluştu.');
-        }
-        if (btn) {
-            btn.disabled = false;
-            btn.innerHTML = oldText;
-        }
-    });
-}
-</script>
 
 <?php require_once __DIR__ . '/footer.php'; ?>

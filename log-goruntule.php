@@ -1,5 +1,5 @@
 <?php
-$pageTitle = "Sistem Logları (Admin) - Abonelik Takip";
+$pageTitle = "Sistem logları - Abonelik Takip";
 require_once __DIR__ . '/header.php';
 
 adminKontrol();
@@ -51,13 +51,13 @@ if ($seciliLog && in_array($seciliLog, $logDosyalari, true)) {
         <div>
             <div class="flex items-center gap-2">
                 <span class="px-2.5 py-1 bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20 rounded-lg text-xs font-bold uppercase tracking-wider">Güvenlik &amp; Denetim</span>
-                <h1 class="text-2xl font-bold text-slate-900 dark:text-white tracking-tight">Sistem ve Hata Logları</h1>
+                <h1 class="text-2xl font-bold text-slate-900 dark:text-white tracking-tight">Sistem logları</h1>
             </div>
             <p class="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-1">Giriş denemeleri, brute-force alarmları, cron bildirimleri ve hata kayıtları.</p>
         </div>
         <div class="flex items-center gap-2">
             <a href="admin.php" class="px-3.5 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 dark:bg-slate-800 dark:hover:bg-slate-700 dark:text-slate-300 rounded-xl text-xs font-semibold transition">
-                ← Kullanıcı Yönetimi
+                ← Yönetim
             </a>
         </div>
     </div>
@@ -76,7 +76,7 @@ if ($seciliLog && in_array($seciliLog, $logDosyalari, true)) {
         </form>
 
         <?php if (!empty($seciliLog)): ?>
-            <form method="POST" data-onay="Bu ayın log dosyasını temizlemek istediğinize emin misiniz?">
+            <form method="POST" data-onay-dugme="Temizle" data-onay="Bu ayın log dosyasını temizlemek istediğinize emin misiniz?">
                 <?= csrfAlaniniEkle() ?>
                 <input type="hidden" name="temizle" value="1">
                 <button type="submit" class="px-3.5 py-1.5 bg-rose-500/10 hover:bg-rose-500/20 text-rose-600 dark:text-rose-400 border border-rose-500/30 rounded-xl text-xs font-bold transition">

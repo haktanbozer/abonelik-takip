@@ -1,5 +1,5 @@
 <?php
-$pageTitle = "Aboneliklerim - Abonelik Takip";
+$pageTitle = "Abonelikler - Abonelik Takip";
 require_once __DIR__ . '/header.php';
 
 $userId = (int)$_SESSION['user_id'];
@@ -152,7 +152,7 @@ try {
 <!-- Ust Baslik & Arama/Filtre Cubugu -->
 <div class="flex items-center justify-between gap-4 mb-4 sm:mb-6">
     <div>
-        <h1 class="text-2xl font-bold text-slate-900 dark:text-white tracking-tight"><span class="sm:hidden">Abonelikler</span><span class="hidden sm:inline">Tüm Abonelik ve Faturalar</span></h1>
+        <h1 class="text-2xl font-bold text-slate-900 dark:text-white tracking-tight">Abonelikler</h1>
         <p class="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-1"><?= count($subscriptions) ?> kayıt listeleniyor.</p>
     </div>
     <div class="flex items-center gap-2">

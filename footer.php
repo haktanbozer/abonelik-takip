@@ -9,50 +9,16 @@
             <span>Kişisel Finans &amp; Abonelik Asistanı</span>
         </div>
         <div class="flex flex-wrap justify-center items-center gap-4 text-slate-600 dark:text-slate-400">
-            <a href="odeme-gecmisi.php" class="hover:text-blue-600 dark:hover:text-blue-400 transition">Ödeme Geçmişi</a>
+            <a href="odeme-gecmisi.php" class="hover:text-blue-600 dark:hover:text-blue-400 transition">Ödeme geçmişi</a>
             <a href="raporlar.php" class="hover:text-blue-600 dark:hover:text-blue-400 transition">Raporlar</a>
-            <a href="bildirim-gecmisi.php" class="hover:text-blue-600 dark:hover:text-blue-400 transition">Bildirim Geçmişi</a>
-            <a href="profil.php" class="hover:text-blue-600 dark:hover:text-blue-400 transition">Ayarlar</a>
+            <a href="bildirim-gecmisi.php" class="hover:text-blue-600 dark:hover:text-blue-400 transition">Bildirim geçmişi</a>
+            <a href="profil.php" class="hover:text-blue-600 dark:hover:text-blue-400 transition">Profil</a>
         </div>
     </div>
 </footer>
 
 <!-- PWA & Tema Yonetim Scriptleri -->
 <script nonce="<?= cspNonce() ?>">
-    // 1. Tema Degistirme Mantigi
-    function guncelleTemaIkonlari() {
-        const isDark = document.documentElement.classList.contains('dark');
-        const darkIcon = document.getElementById('theme-toggle-dark-icon');
-        const lightIcon = document.getElementById('theme-toggle-light-icon');
-        if (darkIcon && lightIcon) {
-            if (isDark) {
-                lightIcon.classList.remove('hidden');
-                darkIcon.classList.add('hidden');
-            } else {
-                lightIcon.classList.add('hidden');
-                darkIcon.classList.remove('hidden');
-            }
-        }
-    }
-
-    const themeToggleBtn = document.getElementById('theme-toggle');
-    if (themeToggleBtn) {
-        guncelleTemaIkonlari();
-        themeToggleBtn.addEventListener('click', function() {
-            const isDark = document.documentElement.classList.contains('dark');
-            if (isDark) {
-                document.documentElement.classList.remove('dark');
-                document.documentElement.classList.add('light');
-                localStorage.setItem('color-theme', 'light');
-            } else {
-                document.documentElement.classList.add('dark');
-                document.documentElement.classList.remove('light');
-                localStorage.setItem('color-theme', 'dark');
-            }
-            guncelleTemaIkonlari();
-        });
-    }
-
     // 2. PWA Service Worker Kaydi
     if ('serviceWorker' in navigator) {
         window.addEventListener('load', () => {
@@ -87,7 +53,6 @@
     const menu = document.getElementById('menu');
     document.querySelector('[data-menu-ac]').addEventListener('click', () => menu.showModal());
     menu.addEventListener('click', (e) => { if (e.target === menu) menu.close(); });
-    menu.querySelector('[data-tema]').addEventListener('click', () => document.getElementById('theme-toggle').click());
 
     // 4. Global SweetAlert2 Bildirim Yardimcisi
     function toastBildirim(title, icon = 'success') {
@@ -95,7 +60,7 @@
             toast: true,
             position: 'top-end',
             icon: icon,
-            title: title,
+            titleText: title,
             showConfirmButton: false,
             timer: 3000,
             timerProgressBar: true,

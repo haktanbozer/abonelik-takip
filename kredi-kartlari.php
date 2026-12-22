@@ -294,7 +294,7 @@ function hedefGunTarihi($gun) {
     return ['tarih' => $hedef->format('Y-m-d'), 'kalan' => $kalan];
 }
 
-$pageTitle = "Kartlar & Banka Hesapları - Abonelik Takip";
+$pageTitle = "Kartlar ve hesaplar - Abonelik Takip";
 require_once __DIR__ . '/header.php';
 ?>
 
@@ -304,7 +304,7 @@ require_once __DIR__ . '/header.php';
     <div class="pb-4 border-b border-slate-200 dark:border-slate-800">
         <div class="flex items-center gap-2.5">
             <span class="text-2xl">💳</span>
-            <h1 class="text-2xl font-bold text-slate-900 dark:text-white tracking-tight">Kartlar &amp; Banka Hesapları</h1>
+            <h1 class="text-2xl font-bold text-slate-900 dark:text-white tracking-tight">Kartlar ve hesaplar</h1>
         </div>
         <p class="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-1">
             Kredi kartlarınızı ve otomatik ödeme bağlı banka hesaplarınızı tek noktadan yönetin.
@@ -510,7 +510,7 @@ require_once __DIR__ . '/header.php';
                 <p class="text-xs text-slate-500 dark:text-slate-400 mb-5 max-w-sm mx-auto">
                     Vadesiz hesap veya otomatik ödeme talimatı verdiğiniz banka hesaplarınızı ekleyerek faturalarınızla eşleştirebilirsiniz.
                 </p>
-                <button type="button" class="btn-yeni-banka px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold transition shadow-md shadow-emerald-600/20">
+                <button type="button" class="btn-yeni-banka px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold transition shadow-md shadow-blue-600/20">
                     + İlk Banka Hesabınızı Ekleyin
                 </button>
             </div>
@@ -760,7 +760,7 @@ require_once __DIR__ . '/header.php';
             </div>
 
             <div class="pt-2">
-                <button type="submit" class="w-full py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl font-bold text-xs transition shadow-md shadow-emerald-600/20">
+                <button type="submit" class="w-full py-2.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl font-bold text-xs transition shadow-md shadow-blue-600/20">
                     Hesabı Kaydet
                 </button>
             </div>

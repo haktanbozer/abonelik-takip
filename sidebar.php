@@ -55,14 +55,14 @@ if ($isAdmin) {
         </div>
         <nav aria-label="Yönetim" class="p-2 flex gap-1 overflow-x-auto md:block md:space-y-1">
             <?php 
-            menuLink("admin.php", "👥", "Kullanıcı Yönetimi", $current_page);
-            menuLink("kategoriler.php", "🏷️", "Kategori Yönetimi", $current_page);
-            menuLink("mekan-yonetimi.php", "📍", "Mekan & Yetki Yönetimi", $current_page);
-            menuLink("kredi-kartlari.php", "💳", "Kartlar & Hesaplar", $current_page);
-            menuLink("bildirim-ayarlari.php", "🔔", "Bildirim Ayarları", $current_page);
-            menuLink("bildirim-gecmisi.php", "📨", "Bildirim Logları", $current_page);
-            menuLink("giris-gecmisi.php", "🔑", "Giriş Geçmişi", $current_page);
-            menuLink("log-goruntule.php", "🛡️", "Sistem Logları", $current_page);
+            menuLink("admin.php", "👥", "Kullanıcılar", $current_page);
+            menuLink("kategoriler.php", "🏷️", "Kategoriler", $current_page);
+            menuLink("mekan-yonetimi.php", "📍", "Mekanlar", $current_page);
+            menuLink("kredi-kartlari.php", "💳", "Kartlar ve hesaplar", $current_page);
+            menuLink("bildirim-ayarlari.php", "🔔", "Bildirim ayarları", $current_page);
+            menuLink("bildirim-gecmisi.php", "📨", "Bildirim geçmişi", $current_page);
+            menuLink("giris-gecmisi.php", "🔑", "Giriş geçmişi", $current_page);
+            menuLink("log-goruntule.php", "🛡️", "Sistem logları", $current_page);
             ?>
         </nav>
     </div>

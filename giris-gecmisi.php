@@ -1,5 +1,5 @@
 <?php
-$pageTitle = 'Giriş Geçmişi - Abonelik Takip';
+$pageTitle = 'Giriş geçmişi - Abonelik Takip';
 require_once __DIR__ . '/db.php';
 girisKontrol();
 

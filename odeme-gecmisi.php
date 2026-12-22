@@ -1,5 +1,5 @@
 <?php
-$pageTitle = "Ödeme Geçmişi - Abonelik Takip";
+$pageTitle = "Ödeme geçmişi - Abonelik Takip";
 require_once __DIR__ . '/db.php';
 girisKontrol();
 require_once __DIR__ . '/odeme.php';
@@ -87,7 +87,7 @@ require_once __DIR__ . '/header.php';
     <?php require __DIR__ . '/components/odeme-sekmeleri.php'; ?>
     <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 pb-4 border-b border-slate-200 dark:border-slate-800">
         <div>
-            <h1 class="text-2xl font-bold text-slate-900 dark:text-white tracking-tight">Ödeme Geçmişi</h1>
+            <h1 class="text-2xl font-bold text-slate-900 dark:text-white tracking-tight">Ödeme geçmişi</h1>
             <p class="text-xs sm:text-sm text-slate-600 dark:text-slate-400 mt-1">"Ödendi" olarak işaretlediğiniz ödemeler, gerçek tutarlarıyla.</p>
         </div>
         <div class="flex flex-wrap items-center gap-3">

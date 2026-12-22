@@ -1,5 +1,5 @@
 <?php
-$pageTitle = "Bildirim Geçmişi - Abonelik Takip";
+$pageTitle = "Bildirim geçmişi - Abonelik Takip";
 require_once __DIR__ . '/db.php';
 girisKontrol();
 
@@ -61,7 +61,7 @@ require_once __DIR__ . '/header.php';
         <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 pb-4 border-b border-slate-200 dark:border-slate-800">
             <div>
                 <h1 class="text-2xl font-bold text-slate-800 dark:text-white tracking-tight flex items-center gap-2">
-                    📨 Gönderilen Bildirim Geçmişi
+                    📨 Bildirim geçmişi
                 </h1>
                 <p class="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-1">
                     Sistem tarafından <?= $isAdmin ? 'üyelere' : 'size' ?> e-posta ile iletilen son uyarı ve bilgilendirme kayıtları.
@@ -69,7 +69,7 @@ require_once __DIR__ . '/header.php';
             </div>
             <div class="flex items-center gap-2">
                 <a href="bildirim-ayarlari.php" class="px-3.5 py-2 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 text-xs font-semibold rounded-xl transition">
-                    &larr; Bildirim Ayarları
+                    &larr; Bildirim ayarları
                 </a>
             </div>
         </div>

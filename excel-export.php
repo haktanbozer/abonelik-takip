@@ -97,7 +97,7 @@ try {
         'Abonelik / Kurum Başlığı',
         'Kategori',
         'Kategori Türü',
-        'Konum / Kapsam',
+        'Mekan',
         'Ödeyen Kişi (Sorumlu)',
         'Ekleyen Kişi',
         'Paket / Tarife',

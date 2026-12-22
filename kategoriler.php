@@ -1,5 +1,5 @@
 <?php
-$pageTitle = "Kategori Yönetimi - Abonelik Takip";
+$pageTitle = "Kategoriler - Abonelik Takip";
 require_once __DIR__ . '/db.php';
 girisKontrol();
 
@@ -244,7 +244,7 @@ require_once __DIR__ . '/header.php';
         <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-6">
             <div>
                 <h2 class="text-2xl font-bold text-slate-800 dark:text-white transition-colors flex items-center gap-2">
-                    🏷️ Kategori &amp; Bağlı Tür Yönetimi
+                    🏷️ Kategoriler
                 </h2>
                 <p class="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-1">
                     Abonelik kategorilerini ve bunların bağlı olduğu sistem türlerini düzenleyin.
@@ -492,7 +492,7 @@ require_once __DIR__ . '/header.php';
                             </div>
 
                             <div class="flex gap-2 pt-2">
-                                <button type="submit" class="flex-1 bg-purple-600 hover:bg-purple-700 text-white py-2.5 rounded-xl font-bold text-xs transition shadow-md shadow-purple-500/20">
+                                <button type="submit" class="flex-1 bg-blue-600 hover:bg-blue-700 text-white py-2.5 rounded-xl font-bold text-xs transition shadow-md shadow-blue-500/20">
                                     <?= $duzenleTur ? 'Tür Başlığını Güncelle' : 'Yeni Türü Kaydet' ?>
                                 </button>
                                 <?php if ($duzenleTur): ?>

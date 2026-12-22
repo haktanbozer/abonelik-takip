@@ -148,56 +148,12 @@ switch ($action) {
             $hasMasterPin = !empty($stmtUserPin->fetchColumn());
         } catch (Exception $e) {}
 
-        // PIN Brute-force koruması (Veritabanı tabanlı: pin_attempts)
-        $pinAttempt = null;
-        try {
-            $stmtPin = $pdo->prepare("SELECT attempts, locked_until FROM pin_attempts WHERE user_id = ?");
-            $stmtPin->execute([$userId]);
-            $pinAttempt = $stmtPin->fetch();
-
-            if ($pinAttempt && !empty($pinAttempt['locked_until']) && strtotime($pinAttempt['locked_until']) > time()) {
-                $kalan = ceil((strtotime($pinAttempt['locked_until']) - time()) / 60);
-                jsonYanit(['success' => false, 'message' => "Çok fazla hatalı deneme. PIN erişimi kilitli: {$kalan} dakika."]);
+        if ($pin !== '') {
+            $sonuc = masterPinDogrula($userId, $pin);
+            if ($sonuc['hata'] !== '') {
+                jsonYanit(['success' => false, 'message' => $sonuc['hata'], 'cikis' => $sonuc['cikis']]);
             }
-        } catch (Exception $e) {
-            sistemLogla("PIN attempt sorgu hatası: " . $e->getMessage(), 'ERROR');
-        }
-
-        // Eğer PIN gönderildiyse doğrula
-        if (!empty($pin)) {
-            if (!masterPinDogrula($pin)) {
-                $curAttempts = ($pinAttempt && (empty($pinAttempt['locked_until']) || strtotime($pinAttempt['locked_until']) <= time())) ? (int)$pinAttempt['attempts'] : 0;
-                $newAttempts = $curAttempts + 1;
-
-                if ($newAttempts >= 5) {
-                    $lockedUntil = date('Y-m-d H:i:s', strtotime('+5 minutes'));
-                    $stmtLock = $pdo->prepare("
-                        INSERT INTO pin_attempts (user_id, attempts, last_attempt, locked_until)
-                        VALUES (?, ?, NOW(), ?)
-                        ON DUPLICATE KEY UPDATE attempts = ?, last_attempt = NOW(), locked_until = ?
-                    ");
-                    $stmtLock->execute([$userId, $newAttempts, $lockedUntil, $newAttempts, $lockedUntil]);
-                    sistemLogla("Master PIN Brute-Force Kilitlendi: User ID {$userId}", 'SECURITY');
-                    jsonYanit(['success' => false, 'message' => '5 hatalı deneme! Güvenlik nedeniyle doğrulama 5 dakika kilitlendi.']);
-                } else {
-                    $stmtUpsert = $pdo->prepare("
-                        INSERT INTO pin_attempts (user_id, attempts, last_attempt, locked_until)
-                        VALUES (?, 1, NOW(), NULL)
-                        ON DUPLICATE KEY UPDATE attempts = attempts + 1, last_attempt = NOW(), locked_until = NULL
-                    ");
-                    $stmtUpsert->execute([$userId]);
-                    $kalanHak = 5 - $newAttempts;
-                    $errHint = $hasMasterPin ? "Geçersiz Master PIN kodu!" : "Geçersiz giriş şifresi!";
-                    jsonYanit(['success' => false, 'message' => "{$errHint} (Kalan deneme hakkı: {$kalanHak})"]);
-                }
-            }
-
-            // Başarılı doğrulama: Veritabanındaki hatalı deneme kaydını sil ve session'ı da temizle
-            try {
-                $pdo->prepare("DELETE FROM pin_attempts WHERE user_id = ?")->execute([$userId]);
-            } catch (Exception $e) {}
-            unset($_SESSION['pin_attempts']);
-            unset($_SESSION['pin_lock_until']);
+            kasayiAc();
         }
 
         // Session'da PIN kilidi açık mı?

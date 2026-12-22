@@ -1,5 +1,5 @@
 <?php
-$pageTitle = "Fatura ve Ödeme Takvimi - Abonelik Takip";
+$pageTitle = "Takvim - Abonelik Takip";
 require_once __DIR__ . '/header.php';
 
 $userId = $_SESSION['user_id'];
@@ -204,7 +204,7 @@ if ($sonrakiAy > 12) { $sonrakiAy = 1; $sonrakiYil++; }
     <!-- Üst Başlık & Ay Seçici -->
     <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 pb-4 border-b border-slate-200 dark:border-slate-800">
         <div>
-            <h1 class="text-2xl font-bold text-slate-900 dark:text-white tracking-tight">Fatura & Nakit Akışı Takvimi</h1>
+            <h1 class="text-2xl font-bold text-slate-900 dark:text-white tracking-tight">Takvim</h1>
             <p class="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-1">Ay boyunca fatura kesim ve son ödeme tarihlerinizin akışı.</p>
         </div>
 
@@ -349,38 +349,5 @@ if ($sonrakiAy > 12) { $sonrakiAy = 1; $sonrakiYil++; }
     </div>
 
 </div>
-
-<script nonce="<?= cspNonce() ?>">
-    function hapTiklandi(id, baslik, tutar, label) {
-        Swal.fire({
-            titleText: baslik,
-            html: `
-                <div class="text-sm text-slate-500 dark:text-slate-400 mt-2">
-                    <div class="text-xl font-black text-slate-900 dark:text-white mb-1">${tutar}</div>
-                    <div class="inline-block px-2.5 py-0.5 rounded-full text-xs font-bold bg-blue-50 dark:bg-blue-500/10 text-blue-600 dark:text-blue-400 border border-blue-200 dark:border-blue-500/20 mb-3">${label}</div>
-                    <p class="text-xs">Bu aboneliğin ödemesini öteleyebilir veya detay sayfasını görüntüleyebilirsiniz.</p>
-                </div>
-            `,
-            icon: 'info',
-            showCancelButton: true,
-            showDenyButton: true,
-            confirmButtonText: '✓ Ödendi Olarak İşaretle',
-            confirmButtonColor: '#10b981',
-            denyButtonText: 'Detay Sayfası &rarr;',
-            denyButtonColor: '#3b82f6',
-            cancelButtonText: 'Kapat',
-            cancelButtonColor: '#64748b',
-            background: document.documentElement.classList.contains('dark') ? '#0f172a' : '#ffffff',
-            color: document.documentElement.classList.contains('dark') ? '#f8fafc' : '#0f172a'
-        }).then((result) => {
-            if (result.isConfirmed) {
-                odendiIsaretle(id, baslik);
-            } else if (result.isDenied) {
-                window.location.href = `abonelik-detay.php?id=${id}`;
-            }
-        });
-    }
-
-</script>
 
 <?php require_once __DIR__ . '/footer.php'; ?>

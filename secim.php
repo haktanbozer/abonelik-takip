@@ -146,24 +146,18 @@ $aktifKartId = $_SESSION['aktif_kart_id'] ?? null;
     <meta charset="UTF-8">
     <meta name="csrf-token" content="<?= htmlspecialchars($_SESSION['csrf_token']) ?>">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Portföy ve Alan Seçimi - Abonelik Takip</title>
+    <title>Mekan seçimi - Abonelik Takip</title>
     <link rel="icon" type="image/png" href="icons/favicon.png">
     <link rel="stylesheet" href="dist/style.css?v=<?= filemtime(__DIR__ . '/dist/style.css') ?>">
-    <script nonce="<?= cspNonce() ?>">
-        if (localStorage.getItem('color-theme') === 'dark') {
-            document.documentElement.classList.add('dark');
-        } else {
-            document.documentElement.classList.remove('dark');
-        }
-    </script>
+    <script src="assets/tema.js?v=<?= filemtime(__DIR__ . '/assets/tema.js') ?>"></script>
     <style> body { transition: background-color 0.3s, color 0.3s; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; } </style>
 </head>
 <body class="bg-slate-50 dark:bg-slate-950 text-slate-800 dark:text-slate-100 flex flex-col items-center justify-center min-h-screen p-4 sm:p-6 transition-colors relative">
 
     <!-- Dark Mode Butonu -->
-    <button id="theme-toggle" type="button" aria-label="Açık / koyu tema" class="absolute top-5 right-5 p-2 rounded-xl text-slate-500 dark:text-slate-400 hover:bg-slate-200 dark:hover:bg-slate-800 transition">
-        <svg id="theme-toggle-light-icon" class="hidden w-5 h-5 text-amber-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><circle cx="12" cy="12" r="5"></circle><line x1="12" y1="1" x2="12" y2="3"></line><line x1="12" y1="21" x2="12" y2="23"></line><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line><line x1="1" y1="12" x2="3" y2="12"></line><line x1="21" y1="12" x2="23" y2="12"></line><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line></svg>
-        <svg id="theme-toggle-dark-icon" class="hidden w-5 h-5 text-slate-700 dark:text-slate-300" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path></svg>
+    <button type="button" data-tema aria-label="Açık / koyu tema" class="absolute top-5 right-5 p-2 rounded-xl text-slate-500 dark:text-slate-400 hover:bg-slate-200 dark:hover:bg-slate-800 transition">
+        <svg aria-hidden="true" class="hidden dark:block w-5 h-5 text-amber-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><circle cx="12" cy="12" r="5"></circle><line x1="12" y1="1" x2="12" y2="3"></line><line x1="12" y1="21" x2="12" y2="23"></line><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line><line x1="1" y1="12" x2="3" y2="12"></line><line x1="21" y1="12" x2="23" y2="12"></line><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line></svg>
+        <svg aria-hidden="true" class="dark:hidden w-5 h-5 text-slate-700 dark:text-slate-300" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path></svg>
     </button>
 
     <!-- Baslik & Aciklama -->
@@ -176,7 +170,7 @@ $aktifKartId = $_SESSION['aktif_kart_id'] ?? null;
             Hoş Geldiniz, <?= htmlspecialchars($_SESSION['username'] ?? '') ?> 👋
         </h1>
         <p class="text-slate-500 dark:text-slate-400 text-xs sm:text-sm">
-            Yönetmek istediğiniz alanı veya portföyü seçiniz:
+            Görmek istediğiniz mekanı seçin:
         </p>
 
         <?php if (!empty($hata)): ?>
@@ -273,49 +267,18 @@ $aktifKartId = $_SESSION['aktif_kart_id'] ?? null;
     <!-- Alt Linkler -->
     <div class="mt-10 text-xs text-slate-500 dark:text-slate-400 flex items-center gap-4">
         <?php if (isset($_SESSION['aktif_konum_id']) || isset($_SESSION['aktif_kart_id'])): ?>
-            <a href="index.php" class="hover:text-slate-800 dark:hover:text-white transition font-semibold">&larr; Panele Dön</a>
+            <a href="index.php" class="hover:text-slate-800 dark:hover:text-white transition font-semibold">&larr; Özet</a>
             <span>&bull;</span>
         <?php endif; ?>
         <?php if ($isAdmin): ?>
-            <a href="mekan-yonetimi.php" class="inline-block py-3 hover:text-blue-600 dark:hover:text-blue-400 transition font-semibold">🏠 Mekanları Yönet</a>
+            <a href="mekan-yonetimi.php" class="inline-block py-3 hover:text-blue-600 dark:hover:text-blue-400 transition font-semibold">Mekanlar</a>
             <span>&bull;</span>
-            <a href="admin.php" class="inline-block py-3 hover:text-blue-600 dark:hover:text-blue-400 transition font-semibold">🛠️ Yönetim Paneli</a>
+            <a href="admin.php" class="inline-block py-3 hover:text-blue-600 dark:hover:text-blue-400 transition font-semibold">Yönetim</a>
             <span>&bull;</span>
         <?php endif; ?>
-        <a href="cikis.php?csrf_token=<?= htmlspecialchars($_SESSION['csrf_token'] ?? '', ENT_QUOTES) ?>" class="inline-block py-3 text-rose-500 hover:text-rose-600 transition font-semibold">Güvenli Çıkış</a>
+        <a href="cikis.php?csrf_token=<?= htmlspecialchars($_SESSION['csrf_token'] ?? '', ENT_QUOTES) ?>" class="inline-block py-3 text-rose-500 hover:text-rose-600 transition font-semibold">Çıkış yap</a>
     </div>
 
-    <script nonce="<?= cspNonce() ?>">
-        var themeToggleDarkIcon = document.getElementById('theme-toggle-dark-icon');
-        var themeToggleLightIcon = document.getElementById('theme-toggle-light-icon');
-
-        function updateToggleIcons() {
-            var isDark = document.documentElement.classList.contains('dark');
-            if (isDark) {
-                if (themeToggleLightIcon) themeToggleLightIcon.classList.remove('hidden');
-                if (themeToggleDarkIcon) themeToggleDarkIcon.classList.add('hidden');
-            } else {
-                if (themeToggleLightIcon) themeToggleLightIcon.classList.add('hidden');
-                if (themeToggleDarkIcon) themeToggleDarkIcon.classList.remove('hidden');
-            }
-        }
-        updateToggleIcons();
-
-        var themeToggleBtn = document.getElementById('theme-toggle');
-        if (themeToggleBtn) {
-            themeToggleBtn.addEventListener('click', function() {
-                var isDark = document.documentElement.classList.contains('dark');
-                if (isDark) {
-                    document.documentElement.classList.remove('dark');
-                    localStorage.setItem('color-theme', 'light');
-                } else {
-                    document.documentElement.classList.add('dark');
-                    localStorage.setItem('color-theme', 'dark');
-                }
-                updateToggleIcons();
-            });
-        }
-    </script>
 <?php if (($_SESSION['user_data']['lock_minutes'] ?? 0) > 0): ?>
 <script src="assets/kilit.js?v=<?= filemtime(__DIR__ . '/assets/kilit.js') ?>" data-dakika="<?= (int)$_SESSION['user_data']['lock_minutes'] ?>"></script>
 <?php endif; ?>

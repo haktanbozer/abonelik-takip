@@ -84,6 +84,17 @@ function depolamaYolu($klasor) {
     return $yol;
 }
 
+// Yalnızca bu alanlar çoklu değer gönderir; diğerlerine dizi gönderilen bozuk istekler alan hiç gelmemiş gibi işlenir
+const COKLU_ALANLAR = ['allowed_users', 'location_ids', 'selected_users', 'user_ids'];
+foreach ([&$_GET, &$_POST] as &$istekAlanlari) {
+    foreach ($istekAlanlari as $ad => $deger) {
+        if (in_array($ad, COKLU_ALANLAR, true) ? !is_array($deger) || array_filter($deger, 'is_array') : is_array($deger)) {
+            unset($istekAlanlari[$ad]);
+        }
+    }
+}
+unset($istekAlanlari, $ad, $deger);
+
 // 3. Güvenli Oturum (Session) Yapılandırması
 if (PHP_SAPI === 'cli') {
     $_SESSION = [];
@@ -510,31 +521,39 @@ function sifreCozEski($sifreliMetin, $iv) {
 }
 
 // 9. Master PIN Kontrolü (Dijital Şifreleri Görmek İçin)
-function masterPinDogrula($pin) {
+/**
+ * Master PIN'i (veya yerine giriş şifresini) doğrular. Hatalar bir gün boyunca toplanır; 5 hatada PIN 15 dakika
+ * kilitlenir ve oturum kapatılır ki açık kalmış bir oturumdan PIN denenemesin.
+ *
+ * @return array ['hata' => '' | metin, 'cikis' => oturum kapatıldı mı]
+ */
+function masterPinDogrula($userId, $pin) {
     global $pdo;
-    if (!isset($_SESSION['user_id'])) return false;
-    try {
-        $stmt = $pdo->prepare("SELECT password, master_pin_hash FROM users WHERE id = ?");
-        $stmt->execute([$_SESSION['user_id']]);
-        $row = $stmt->fetch();
-        if (!$row) return false;
-
-        // 1. Kullanicinin Master PIN'i varsa onunla dogrula
-        if (!empty($row['master_pin_hash']) && password_verify($pin, $row['master_pin_hash'])) {
-            kasayiAc();
-            return true;
-        }
-
-        // 2. Master PIN tanimli degilse veya kullanici giris sifresini girdiyse hesap sifresiyle dogrula
-        if (password_verify($pin, $row['password'])) {
-            kasayiAc();
-            return true;
-        }
-    } catch (Exception $e) {
-        sistemLogla("Master PIN doğrulama hatası: " . $e->getMessage(), 'ERROR');
+    $stmt = $pdo->prepare("SELECT locked_until FROM pin_attempts WHERE user_id = ? AND locked_until > ?");
+    $stmt->execute([$userId, tarihSaat()]);
+    $kilit = $stmt->fetchColumn();
+    if ($kilit) {
+        return ['hata' => 'Çok fazla hatalı PIN denemesi yapıldı. ' . ceil((strtotime($kilit) - time()) / 60) . ' dakika sonra tekrar deneyin.', 'cikis' => false];
     }
-
-    return false;
+    // Deneme, PIN kontrol edilmeden önce sayılır ki aynı anda gönderilen istekler sınırı aşamasın
+    $deneme = denemeArtir('pin_attempts', 'user_id', $userId, 5, 900, 86400)['sayi'];
+    if ($deneme <= 5) {
+        $stmt = $pdo->prepare("SELECT password, master_pin_hash FROM users WHERE id = ?");
+        $stmt->execute([$userId]);
+        $k = $stmt->fetch();
+        if ($k && $pin !== '' && ((!empty($k['master_pin_hash']) && password_verify($pin, $k['master_pin_hash'])) || password_verify($pin, $k['password']))) {
+            $pdo->prepare("DELETE FROM pin_attempts WHERE user_id = ?")->execute([$userId]);
+            return ['hata' => '', 'cikis' => false];
+        }
+        if ($deneme < 5) {
+            return ['hata' => 'Master PIN hatalı. Kalan deneme: ' . (5 - $deneme), 'cikis' => false];
+        }
+        sistemLogla("Master PIN 5 kez hatalı girildi, oturum kapatıldı: User ID {$userId}", 'SECURITY');
+        guvenlikPostasi($userId, 'Hatalı Master PIN denemeleri', 'Hesabınız açıkken Master PIN 5 kez hatalı girildi. PIN 15 dakika kilitlendi ve o cihazdaki oturum kapatıldı.');
+    }
+    hatirlaSil();
+    oturumuKapat();
+    return ['hata' => 'Master PIN 5 kez hatalı girildi. Güvenliğiniz için oturum kapatıldı.', 'cikis' => true];
 }
 
 /** Kayıtlı şifreleri 15 dakika boyunca görüntülenebilir yapar. */
@@ -1032,11 +1051,6 @@ function guvenliUrl($url) {
 function jsIslem($fonksiyon, array $parametreler = []) {
     return 'data-islem="' . htmlspecialchars($fonksiyon, ENT_QUOTES, 'UTF-8') . '" data-parametre="'
         . htmlspecialchars(json_encode($parametreler, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE), ENT_QUOTES, 'UTF-8') . '"';
-}
-
-/** JavaScript şablon dizesi (`...`) içindeki HTML'e güvenle yazılacak metin */
-function jsSablonMetni($metin) {
-    return str_replace(['\\', '`', '$'], ['&#92;', '&#96;', '&#36;'], htmlspecialchars((string)$metin, ENT_QUOTES, 'UTF-8'));
 }
 
 /**

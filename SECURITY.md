@@ -35,7 +35,7 @@ Bildiriminiz en geç 48 saat içinde incelenecek ve gerekli yama yayınlanacakt�
 - **SQL Injection Koruması:** Tüm veritabanı etkileşimleri native PDO Prepared Statements (`prepare` + `execute`) ile parametrik çalışır.
 - **XSS Koruması & CSP:** Ekrana basılan tüm kullanıcı girdileri `htmlspecialchars` süzgecinden geçirilir; her yanıtta yenilenen `nonce` tabanlı Content-Security-Policy başlığı satır içi ve harici betikleri engeller.
 - **Kriptografik Kasa (AES-256-GCM):** Dijital abonelik şifreleri OpenSSL AES-256-GCM ile, her kayıtta rastgele Initialization Vector (IV) kullanılarak şifrelenir; değiştirilmiş veri çözülmez.
-- **Kaba Kuvvet (Brute-Force) Kalkanı:** Giriş ekranında IP ve hesap bazlı, Master PIN doğrulamalarında ise kullanıcı bazlı otomatik kilit mekanizması bulunur.
+- **Kaba Kuvvet (Brute-Force) Kalkanı:** Giriş ekranında IP ve hesap bazlı, Master PIN doğrulamalarında üye bazlı kilit bulunur; 5 hatalı PIN oturumu da kapatır. Şifre, PIN veya e-posta değişince üyeye (e-postada eski adrese de) haber gider.
 - **İki Adımlı Giriş (TOTP):** Kodlar bir kez kullanılabilir, gizli anahtar AES-256-GCM ile şifreli, kurtarma kodları özetlenmiş saklanır.
 - **Passkey (WebAuthn):** Parmak izi, Face ID veya cihaz kilidiyle giriş; kullanıcı doğrulaması zorunludur ve sunucuda yalnızca açık anahtar tutulur. HTTPS gerekir; site adresi değişirse passkey'ler yeniden eklenmelidir.
 - **Oturum Denetimi:** Açık oturumlar listelenir ve uzaktan kapatılır; tanınmayan cihazdan girişte e-posta gönderilir.

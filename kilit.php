@@ -60,7 +60,7 @@ $ad = $_SESSION['user_data']['full_name'] ?: $_SESSION['username'];
     <link rel="icon" type="image/png" href="icons/favicon.png">
     <meta name="theme-color" content="#0f172a">
     <link rel="stylesheet" href="dist/style.css?v=<?= filemtime(__DIR__ . '/dist/style.css') ?>">
-    <script nonce="<?= cspNonce() ?>">if (localStorage.getItem('color-theme') === 'dark') document.documentElement.classList.add('dark');</script>
+    <script src="assets/tema.js?v=<?= filemtime(__DIR__ . '/assets/tema.js') ?>"></script>
 </head>
 <body class="bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 flex items-center justify-center min-h-screen p-4">
     <main class="w-full max-w-md bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-6 sm:p-8 shadow-xl space-y-5">

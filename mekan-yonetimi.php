@@ -1,5 +1,5 @@
 <?php
-$pageTitle = "Mekan & Yetki Yönetimi - Abonelik Takip";
+$pageTitle = "Mekanlar - Abonelik Takip";
 require_once __DIR__ . '/db.php';
 adminKontrol();
 
@@ -200,16 +200,16 @@ require_once __DIR__ . '/header.php';
         <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
             <div>
                 <h2 class="text-2xl font-bold text-slate-800 dark:text-white transition-colors flex items-center gap-2">
-                    📍 Mekan & Yetki Yönetimi
+                    📍 Mekanlar
                 </h2>
                 <p class="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-1">
-                    Abonelik kapsamlarını yönetin ve hangi üyelerin hangi mekanlara erişebileceğini yetkilendirin.
+                    Mekanları düzenleyin ve hangi üyenin hangi mekanı görebileceğini seçin.
                 </p>
             </div>
             <div class="flex items-center gap-2">
                 <a href="admin.php" class="bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 px-3.5 py-2 rounded-xl text-xs font-bold transition flex items-center gap-1.5 border border-slate-200 dark:border-slate-700">
                     <span>👥</span>
-                    <span>Kullanıcı Yönetimi</span>
+                    <span>Kullanıcılar</span>
                 </a>
                 <?php if($duzenleModu): ?>
                     <a href="mekan-yonetimi.php" class="bg-slate-500 hover:bg-slate-600 text-white px-3.5 py-2 rounded-xl text-xs font-bold transition">
@@ -474,7 +474,7 @@ require_once __DIR__ . '/header.php';
                             </div>
 
                             <div class="mt-3 flex justify-end">
-                                <button type="submit" class="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold transition flex items-center gap-1.5 shadow-sm shadow-emerald-600/20">
+                                <button type="submit" class="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold transition flex items-center gap-1.5 shadow-sm shadow-blue-600/20">
                                     <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"></path></svg>
                                     <span>Yetkileri Güncelle</span>
                                 </button>

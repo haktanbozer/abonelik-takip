@@ -77,7 +77,7 @@ Hem dijital platformlarınızı (Netflix, Spotify, ChatGPT vb.), hem ev faturala
 * İzni olan kullanıcılar abonelik detaylarını inceleyebilir ve yüklenmiş fatura/poliçe eklerini güvenli biçimde indirebilir.
 * IDOR ve yetki denetimi sayesinde izni olmayan kullanıcılar diğer üyelerin fatura detaylarına veya eklerine erişemez.
 
-### 11. 📍 Mekan & Kapsam İzolasyonu (Locations)
+### 11. 📍 Mekanlar (Locations)
 * Evim, Ofis, Yazlık veya Kişisel & Dijital gibi mekanlar tanımlayabilme (`mekan-yonetimi.php`).
 * Kullanıcı bazlı mekan yetkilendirmesi (`location_access`).
 * Mekan seçildiğinde yalnızca o mekana uygun kategorilerin dinamik listelenmesi (Türkçe harf ve büyük/küçük harf duyarlı akıllı eşleşme).
@@ -224,8 +224,8 @@ abonelik-takip/
 ├── raporlar.php            # Harcama raporları ve 12 aylık öngörü
 ├── fatura-takvimi.php      # İnteraktif aylık nakit akışı takvimi
 ├── kredi-kartlari.php      # Kredi kartları ve banka hesapları yönetimi
-├── secim.php               # Aktif portföy/alan/kart hızlı geçiş ekranı
-├── mekan-yonetimi.php      # Konum ve mekan yönetimi (Ekle / Düzenle / Sil)
+├── secim.php               # Mekan veya kart seçme ekranı
+├── mekan-yonetimi.php      # Mekan yönetimi (Ekle / Düzenle / Sil)
 ├── kategoriler.php         # Kategori ve tür yönetimi (Admin)
 ├── admin.php               # Kullanıcı ve mekan yetkilendirme paneli (Admin)
 ├── profil.php              # Kullanıcı profili, bütçe limiti, parola ve Master PIN
