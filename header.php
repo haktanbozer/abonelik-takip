@@ -98,8 +98,8 @@ try {
 
                 <!-- Konum / Kapsam Secici Butonu -->
                 <?php
-                    $aktifKonumAd = $_SESSION['aktif_konum_ad'] ?? 'Tüm Mekanlar';
                     $aktifKonumId = $_SESSION['aktif_konum_id'] ?? null;
+                    $aktifKonumAd = (empty($aktifKonumId) && empty($_SESSION['aktif_kart_id'])) ? 'Tüm Abonelik Tipleri' : ($_SESSION['aktif_konum_ad'] ?? '');
                     $aktifKonumIcon = '📍';
                     if (!empty($aktifKonumId) && isset($pdo)) {
                         try {
@@ -115,7 +115,7 @@ try {
                 ?>
                 <a href="secim.php" class="flex items-center gap-1 sm:gap-1.5 px-2.5 py-1 sm:py-1.5 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800/80 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700/60 rounded-xl text-xs font-semibold transition ml-1 sm:ml-2 shadow-sm group flex-shrink-0" title="Alan / Portföy Değiştir">
                     <span class="text-xs sm:text-sm"><?= htmlspecialchars($aktifKonumIcon) ?></span>
-                    <span class="max-w-[90px] xs:max-w-[130px] sm:max-w-[160px] truncate text-[11px] sm:text-xs"><?= htmlspecialchars($aktifKonumAd) ?></span>
+                    <span class="max-w-[110px] sm:max-w-[160px] truncate text-[11px] sm:text-xs"><?= htmlspecialchars($aktifKonumAd) ?></span>
                     <svg class="w-3 h-3 text-slate-400 group-hover:text-slate-600 dark:group-hover:text-white transition flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"></path></svg>
                 </a>
 

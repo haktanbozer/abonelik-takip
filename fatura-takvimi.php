@@ -26,7 +26,7 @@ $ayAdi = $ayIsimleri[$seciliAy];
 $userRole = $_SESSION['role'] ?? 'USER';
 $isAdmin = ($userRole === 'ADMIN');
 $aktifKonumId = !empty($_SESSION['aktif_konum_id']) ? (int)$_SESSION['aktif_konum_id'] : null;
-$aktifKonumAd = $_SESSION['aktif_konum_ad'] ?? 'Tüm Konumlar';
+$aktifKonumAd = $_SESSION['aktif_konum_ad'] ?? 'Tüm Abonelik Tipleri';
 
 // Bu Ayki Ödemeleri ve Rutin Faturaları Çek
 $gunlukOdemeler = [];

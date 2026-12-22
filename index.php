@@ -7,7 +7,7 @@ $userRole = $_SESSION['role'] ?? 'USER';
 $isAdmin = ($userRole === 'ADMIN');
 $aktifKonumId = $_SESSION['aktif_konum_id'] ?? null;
 $aktifKartId = $_SESSION['aktif_kart_id'] ?? null;
-$aktifKonumAd = $_SESSION['aktif_konum_ad'] ?? 'Tüm Konumlar';
+$aktifKonumAd = $_SESSION['aktif_konum_ad'] ?? 'Tüm Abonelik Tipleri';
 
 $locSql = "";
 if ($aktifKonumId) {

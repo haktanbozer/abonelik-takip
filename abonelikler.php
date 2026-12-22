@@ -13,7 +13,7 @@ $filterPayer = $_GET['payer'] ?? 'all';
 $search = trim($_GET['q'] ?? '');
 $aktifKonumId = $_SESSION['aktif_konum_id'] ?? null;
 $aktifKartId = $_SESSION['aktif_kart_id'] ?? null;
-$aktifKonumAd = $_SESSION['aktif_konum_ad'] ?? 'Tüm Konumlar';
+$aktifKonumAd = $_SESSION['aktif_konum_ad'] ?? 'Tüm Abonelik Tipleri';
 
 try {
     $allUsers = $pdo->query("SELECT id, username, full_name FROM users WHERE status = 'active' ORDER BY full_name ASC, username ASC")->fetchAll();

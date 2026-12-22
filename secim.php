@@ -8,11 +8,11 @@ $isAdmin = ($userRole === 'ADMIN');
 $hata = '';
 
 
-// 1. "Tum Mekanlar" Secildiyse
+// 1. "Tüm Abonelik Tipleri" Secildiyse
 if (isset($_GET['hepsi'])) {
     $_SESSION['aktif_konum_id'] = null;
     $_SESSION['aktif_kart_id'] = null;
-    $_SESSION['aktif_konum_ad'] = 'Tüm Mekanlar';
+    $_SESSION['aktif_konum_ad'] = 'Tüm Abonelik Tipleri';
     header("Location: index.php");
     exit;
 }
@@ -188,13 +188,13 @@ $aktifKartId = $_SESSION['aktif_kart_id'] ?? null;
     <!-- Mekan Secim Kartlari Grid -->
     <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 max-w-4xl w-full">
         
-        <!-- Kart 1: Tum Mekanlar (Konsolide Genel Bakis) -->
+        <!-- Kart 1: Tüm Abonelik Tipleri (Konsolide Genel Bakis) -->
         <a href="?hepsi=1" class="group bg-gradient-to-br from-blue-600 to-indigo-700 p-6 rounded-3xl shadow-xl hover:shadow-2xl transform hover:-translate-y-1 transition text-white text-center flex flex-col items-center justify-center h-48 relative overflow-hidden border border-blue-500/50">
             <?php if ($aktifKonumId === null && $aktifKartId === null): ?>
                 <span class="absolute top-3 right-3 bg-white/20 text-white text-[10px] font-bold px-2 py-0.5 rounded-full">Aktif Seçim</span>
             <?php endif; ?>
             <span class="text-4xl mb-2 transition transform group-hover:scale-110">⭐</span>
-            <span class="font-bold text-lg">Tüm Mekanlar</span>
+            <span class="font-bold text-lg">Tüm Abonelik Tipleri</span>
             <span class="text-xs text-blue-100 mt-1">Konsolide Raporlama</span>
         </a>
 
